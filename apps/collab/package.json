@@ -4,7 +4,6 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "dev": "tsx watch --clear-screen=false src/main.ts",
@@ -21,6 +20,7 @@
   },
   "devDependencies": {
     "@hocuspocus/provider": "4.10.0",
+    "@types/ws": "8.18.1",
     "esbuild": "^0.27.0",
     "tsx": "4.23.15",
     "ws": "8.23.2"

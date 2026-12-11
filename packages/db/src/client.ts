@@ -11,7 +11,9 @@ export type Db = PgDatabase<PgQueryResultHKT, Schema>;
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type DbOrTx = Db | Tx;
 
-export const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
+/** SQL migrations. Bundled builds set MIGRATIONS_DIR, because the source-relative default does not exist there. */
+export const MIGRATIONS_DIR =
+  process.env.MIGRATIONS_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 
 export interface PgConnection {
   db: Db;
