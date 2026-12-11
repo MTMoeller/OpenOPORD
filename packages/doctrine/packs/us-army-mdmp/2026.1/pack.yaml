@@ -1,0 +1,40 @@
+id: us-army-mdmp
+version: "2026.1"
+name: US Army MDMP
+description: >-
+  The military decision-making process with Army order formats (warning order, operation order with annexes,
+  fragmentary order) for battalion and higher staffs.
+kind: doctrinal
+references:
+  - id: fm-5-0
+    title: FM 5-0, Planning and Orders Production
+    date: "2022-05"
+  - id: adp-5-0
+    title: ADP 5-0, The Operations Process
+    date: "2019-07"
+  - id: atp-5-19
+    title: ATP 5-19, Risk Management
+  - id: dd-2977
+    title: DD Form 2977, Deliberate Risk Assessment Worksheet
+review:
+  status: unreviewed
+  reviewers: []
+  notes: >-
+    Written in original wording from public doctrine by project contributors. Experienced planners must check every
+    step, format and factor before a unit relies on this pack.
+defaults:
+  symbolStandard: MIL-STD-2525
+  gridSystem: MGRS
+  timeFormat: DTG
+planningTime:
+  staffFraction: 0.3333333333
+  source: FM 5-0 (2022), one-third/two-thirds rule for the use of available time
+staffSections:
+  - { id: S1, label: S-1 Personnel }
+  - { id: S2, label: S-2 Intelligence }
+  - { id: S3, label: S-3 Operations }
+  - { id: S4, label: S-4 Logistics }
+  - { id: S6, label: S-6 Signal }
+  - { id: FIRES, label: Fires }
+  - { id: ENG, label: Engineer }
+  - { id: PROT, label: Protection }

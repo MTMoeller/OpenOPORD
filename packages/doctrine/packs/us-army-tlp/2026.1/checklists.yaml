@@ -1,0 +1,13 @@
+checklists:
+  - id: mett-tc-i
+    title: Mission variables (METT-TC(I))
+    source: ADP 5-0 (2019); FM 5-0 (2022)
+    todo: "TODO(SME): confirm the informational considerations variable in the current ADP 5-0."
+    items:
+      - { key: mission, label: Mission }
+      - { key: enemy, label: Enemy }
+      - { key: terrain-weather, label: Terrain and weather }
+      - { key: troops, label: Troops and support available }
+      - { key: time, label: Time available }
+      - { key: civil, label: Civil considerations }
+      - { key: informational, label: Informational considerations }

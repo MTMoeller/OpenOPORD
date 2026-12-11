@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import {
+  addThreadMessage,
+  createCard,
+  createDocumentMeta,
+  createThread,
+  deleteCard,
+  fragmentName,
+  setStep,
+  updateCard,
+} from './planDoc';
+import { checkUpdate, describeUpdate, type WriteContext } from './updatePolicy';
+
+const admin = { userId: 'u-planner', now: new Date('2026-12-11T08:00:00Z') };
+
+function seedServer(): Y.Doc {
+  const doc = new Y.Doc();
+  createCard(
+    doc,
+    { id: 'task-mine', type: 'Task', title: 'Seize OBJ RED', assignee: 'u-contrib', fields: { status: 'not-started' } },
+    admin,
+  );
+  createCard(doc, { id: 'task-other', type: 'Task', title: 'Screen the flank', fields: {} }, admin);
+  createCard(doc, { id: 'fact-s2', type: 'Fact', title: 'Enemy at OBJ', ownerSection: 'S2', fields: {} }, admin);
+  createCard(doc, { id: 'fact-s4', type: 'Fact', title: 'MSR open', ownerSection: 'S4', fields: {} }, admin);
+  createDocumentMeta(
+    doc,
+    { id: 'annex-b', kind: 'annex', title: 'Intelligence', ownerSection: 'S2', assignees: ['u-contrib'] },
+    admin,
+  );
+  createDocumentMeta(doc, { id: 'opord', kind: 'opord', title: 'OPORD' }, admin);
+  for (const id of ['annex-b', 'opord']) {
+    const fragment = doc.getXmlFragment(fragmentName(id));
+    const paragraph = new Y.XmlElement('paragraph');
+    fragment.insert(0, [paragraph]);
+    const text = new Y.XmlText();
+    paragraph.insert(0, [text]);
+    text.insert(0, 'Existing text');
+  }
+  setStep(doc, 'mission-analysis', { owner: 'u-contrib', status: 'not-started' });
+  setStep(doc, 'coa-development', { owner: 'u-other', status: 'not-started' });
+  createThread(doc, { id: 'thread-1', anchor: { kind: 'card', cardId: 'fact-s2' }, body: 'Source?' }, admin);
+  return doc;
+}
+
+/** Runs `fn` on a client copy of `server` and returns the update the client would send. */
+function clientEdit(server: Y.Doc, fn: (client: Y.Doc) => void, mode: 'live' | 'sync' = 'live'): Uint8Array {
+  const client = new Y.Doc();
+  Y.applyUpdate(client, Y.encodeStateAsUpdate(server));
+  const updates: Uint8Array[] = [];
+  client.on('update', (u: Uint8Array) => updates.push(u));
+  fn(client);
+  if (mode === 'sync') return Y.encodeStateAsUpdate(client, Y.encodeStateVector(server));
+  return Y.mergeUpdates(updates);
+}
+
+const contributor: WriteContext = { role: 'contributor', userId: 'u-contrib', staffSection: 'S3' };
+const lead: WriteContext = { role: 'section_lead', userId: 'u-lead', staffSection: 'S2' };
+const at = { userId: 'u-contrib', now: new Date('2026-12-11T09:00:00Z') };
+
+const text = (doc: Y.Doc, id: string) =>
+  (doc.getXmlFragment(fragmentName(id)).get(0) as Y.XmlElement).get(0) as Y.XmlText;
+
+describe('describeUpdate', () => {
+  it('traces a text insert in the middle of existing text to its document', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) => text(c, 'opord').insert(4, 'new '));
+    const { changes, unattributed } = describeUpdate(server, update);
+    expect(unattributed).toBe(0);
+    expect(changes).toEqual([{ root: 'doc:opord', path: ['#', '#', '#'], kind: 'insert' }]);
+  });
+
+  it('traces a nested Card field', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) => updateCard(c, 'task-mine', { fields: { status: 'done' } }, at));
+    const roots = describeUpdate(server, update).changes.map((c) => [c.root, ...c.path].join('/'));
+    expect(roots).toEqual(
+      expect.arrayContaining([
+        'cards/task-mine/fields/status',
+        'cards/task-mine/updatedBy',
+        'cards/task-mine/updatedAt',
+      ]),
+    );
+  });
+
+  it('traces deletions', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) => text(c, 'annex-b').delete(0, 9));
+    const { changes } = describeUpdate(server, update);
+    expect(changes.every((c) => c.root === 'doc:annex-b' && c.kind === 'delete')).toBe(true);
+    expect(changes.length).toBeGreaterThan(0);
+  });
+
+  it('counts items it cannot trace', () => {
+    const server = seedServer();
+    const stranger = new Y.Doc();
+    const other = stranger.getXmlFragment('doc:opord');
+    other.insert(0, [new Y.XmlElement('paragraph')]);
+    // An update that builds on content the server has never seen.
+    const base = Y.encodeStateAsUpdate(stranger);
+    const s2 = new Y.Doc();
+    Y.applyUpdate(s2, base);
+    const updates: Uint8Array[] = [];
+    s2.on('update', (u: Uint8Array) => updates.push(u));
+    (s2.getXmlFragment('doc:opord').get(0) as Y.XmlElement).insert(0, [new Y.XmlText('x')]);
+    expect(describeUpdate(server, Y.mergeUpdates(updates)).unattributed).toBeGreaterThan(0);
+  });
+});
+
+describe('checkUpdate: contributor', () => {
+  it('may edit a document assigned to them', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) => text(c, 'annex-b').insert(0, 'Updated: '));
+    expect(checkUpdate(server, update, contributor)).toEqual({ allowed: true });
+  });
+
+  it('may add a paragraph before existing content and to an empty assigned document', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) =>
+      c.getXmlFragment('doc:annex-b').insert(0, [new Y.XmlElement('paragraph')]),
+    );
+    expect(checkUpdate(server, update, contributor).allowed).toBe(true);
+
+    createDocumentMeta(server, { id: 'empty', kind: 'annex', title: 'Empty', assignees: ['u-contrib'] }, admin);
+    const update2 = clientEdit(server, (c) => c.getXmlFragment('doc:empty').insert(0, [new Y.XmlElement('paragraph')]));
+    expect(checkUpdate(server, update2, contributor).allowed).toBe(true);
+  });
+
+  it('may not edit or delete text in a document that is not assigned to them', () => {
+    const server = seedServer();
+    const insert = clientEdit(server, (c) => text(c, 'opord').insert(0, 'x'));
+    expect(checkUpdate(server, insert, contributor)).toMatchObject({ allowed: false });
+    const del = clientEdit(server, (c) => text(c, 'opord').delete(0, 3));
+    expect(checkUpdate(server, del, contributor)).toMatchObject({ allowed: false });
+  });
+
+  it('may change only the status of a Task assigned to them', () => {
+    const server = seedServer();
+    const status = clientEdit(server, (c) => updateCard(c, 'task-mine', { fields: { status: 'in-progress' } }, at));
+    expect(checkUpdate(server, status, contributor).allowed).toBe(true);
+
+    // A second change to the same key is encoded against the first (parent inferred from the origin item).
+    Y.applyUpdate(server, status);
+    const again = clientEdit(server, (c) => updateCard(c, 'task-mine', { fields: { status: 'done' } }, at));
+    expect(checkUpdate(server, again, contributor).allowed).toBe(true);
+
+    const title = clientEdit(server, (c) => updateCard(c, 'task-mine', { title: 'Something else' }, at));
+    expect(checkUpdate(server, title, contributor)).toMatchObject({ allowed: false });
+
+    const other = clientEdit(server, (c) => updateCard(c, 'task-other', { fields: { status: 'done' } }, at));
+    expect(checkUpdate(server, other, contributor)).toMatchObject({ allowed: false });
+  });
+
+  it('may not create or delete Cards', () => {
+    const server = seedServer();
+    const create = clientEdit(server, (c) => createCard(c, { type: 'Note', title: 'Mine' }, at));
+    expect(checkUpdate(server, create, contributor)).toMatchObject({ allowed: false });
+    const remove = clientEdit(server, (c) => deleteCard(c, 'task-mine'));
+    expect(checkUpdate(server, remove, contributor)).toMatchObject({ allowed: false });
+  });
+
+  it('may comment', () => {
+    const server = seedServer();
+    const thread = clientEdit(server, (c) =>
+      createThread(c, { anchor: { kind: 'document', documentId: 'opord' }, body: 'Typo in para 3' }, at),
+    );
+    expect(checkUpdate(server, thread, contributor).allowed).toBe(true);
+    const reply = clientEdit(server, (c) => addThreadMessage(c, 'thread-1', { body: 'From the S2 log' }, at));
+    expect(checkUpdate(server, reply, contributor).allowed).toBe(true);
+  });
+
+  it('may update steps they own, not others', () => {
+    const server = seedServer();
+    const own = clientEdit(server, (c) => setStep(c, 'mission-analysis', { status: 'done' }));
+    expect(checkUpdate(server, own, contributor).allowed).toBe(true);
+    const others = clientEdit(server, (c) => setStep(c, 'coa-development', { status: 'done' }));
+    expect(checkUpdate(server, others, contributor)).toMatchObject({ allowed: false });
+  });
+
+  it('is checked the same way for sync step 2 (offline edits on reconnect)', () => {
+    const server = seedServer();
+    const ok = clientEdit(server, (c) => text(c, 'annex-b').insert(0, 'x'), 'sync');
+    expect(checkUpdate(server, ok, contributor).allowed).toBe(true);
+    const bad = clientEdit(server, (c) => text(c, 'opord').insert(0, 'x'), 'sync');
+    expect(checkUpdate(server, bad, contributor)).toMatchObject({ allowed: false });
+  });
+});
+
+describe('checkUpdate: section lead', () => {
+  it("may create Cards and edit their section's Cards and documents", () => {
+    const server = seedServer();
+    const create = clientEdit(server, (c) =>
+      createCard(c, { type: 'Fact', title: 'New', ownerSection: 'S2' }, { userId: 'u-lead' }),
+    );
+    expect(checkUpdate(server, create, lead).allowed).toBe(true);
+    const edit = clientEdit(server, (c) => updateCard(c, 'fact-s2', { title: 'Enemy company at OBJ RED' }, at));
+    expect(checkUpdate(server, edit, lead).allowed).toBe(true);
+    const annex = clientEdit(server, (c) => text(c, 'annex-b').insert(0, 'x'));
+    expect(checkUpdate(server, annex, lead).allowed).toBe(true);
+  });
+
+  it("may not edit another section's Cards or unassigned documents", () => {
+    const server = seedServer();
+    const edit = clientEdit(server, (c) => updateCard(c, 'fact-s4', { title: 'x' }, at));
+    expect(checkUpdate(server, edit, lead)).toMatchObject({ allowed: false });
+    const opord = clientEdit(server, (c) => text(c, 'opord').insert(0, 'x'));
+    expect(checkUpdate(server, opord, lead)).toMatchObject({ allowed: false });
+  });
+});
+
+describe('checkUpdate: other roles', () => {
+  it('lets planners and commanders change anything', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) => text(c, 'opord').insert(0, 'x'));
+    expect(checkUpdate(server, update, { role: 'planner', userId: 'p', staffSection: null }).allowed).toBe(true);
+    expect(checkUpdate(server, update, { role: 'commander', userId: 'c', staffSection: null }).allowed).toBe(true);
+  });
+
+  it('denies observers and partners', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) => text(c, 'annex-b').insert(0, 'x'));
+    expect(checkUpdate(server, update, { role: 'observer', userId: 'u-contrib', staffSection: null }).allowed).toBe(
+      false,
+    );
+    expect(checkUpdate(server, update, { role: 'partner', userId: 'u-contrib', staffSection: null }).allowed).toBe(
+      false,
+    );
+  });
+});

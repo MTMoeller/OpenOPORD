@@ -249,6 +249,9 @@ importers:
 
   packages/editor-schema:
     dependencies:
+      '@openopord/doctrine':
+        specifier: workspace:*
+        version: link:../doctrine
       '@openopord/domain':
         specifier: workspace:*
         version: link:../domain

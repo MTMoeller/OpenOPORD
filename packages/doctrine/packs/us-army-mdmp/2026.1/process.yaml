@@ -1,0 +1,133 @@
+name: Military decision-making process (MDMP)
+source: FM 5-0 (2022), chapter 5
+todo: "TODO(SME): FM 5-0 does not fix a share of planning time for each step. The steps split staff time evenly until a unit SOP sets shares."
+steps:
+  - id: receipt-of-mission
+    title: Receipt of mission
+    summary: >-
+      Alert the staff, gather planning tools, update running estimates, make an initial assessment and allocate the
+      available time. Issue the first warning order.
+    share: null
+    inputs: [Higher headquarters plan or order, or a mission the commander anticipates]
+    outputs: [Commander's initial guidance, Initial allocation of available time, Warning order]
+    checklist:
+      - Alert the staff and other key participants
+      - Gather the tools
+      - Update running estimates
+      - Conduct an initial assessment
+      - Issue the commander's initial guidance
+      - Issue the initial warning order
+    todo: "TODO(SME): check the receipt of mission tasks against FM 5-0 (2022), chapter 5."
+  - id: mission-analysis
+    title: Mission analysis
+    summary: >-
+      Understand the situation and the problem, determine what the unit must do and why, and give the commander what
+      they need to issue intent and planning guidance.
+    share: null
+    inputs:
+      [
+        Higher headquarters plan or order,
+        Higher headquarters intelligence products,
+        Running estimates,
+        Commander's initial guidance,
+      ]
+    outputs:
+      - Problem statement
+      - Mission statement
+      - Initial commander's intent
+      - Initial planning guidance
+      - Initial CCIRs and EEFIs
+      - Updated running estimates
+      - Assumptions
+      - COA evaluation criteria
+      - Warning order
+    checklist:
+      - Analyze the higher headquarters plan or order
+      - Perform initial intelligence preparation of the battlefield
+      - Determine specified, implied and essential tasks
+      - Review available assets and identify resource shortfalls
+      - Determine constraints
+      - Identify critical facts and develop assumptions
+      - Begin risk management
+      - Develop initial CCIRs and EEFIs
+      - Develop the initial information collection plan
+      - Update the plan for the use of available time
+      - Develop initial themes and messages
+      - Develop a proposed problem statement
+      - Develop a proposed mission statement
+      - Present the mission analysis briefing
+      - Develop and issue the initial commander's intent
+      - Develop and issue initial planning guidance
+      - Develop COA evaluation criteria
+      - Issue a warning order
+    todo: "TODO(SME): check the mission analysis tasks and their order against FM 5-0 (2022), chapter 5."
+  - id: coa-development
+    title: Course of action development
+    summary: Develop several distinct courses of action that each accomplish the mission, then screen them.
+    share: null
+    inputs: [Mission statement, Commander's intent and planning guidance, Updated IPB products, Screening criteria]
+    outputs: [COA statements and sketches, Updated assumptions, Refined running estimates]
+    checklist:
+      - Assess relative combat power
+      - Generate options
+      - Array forces
+      - Develop a broad concept
+      - Assign headquarters
+      - Prepare COA statements and sketches
+      - Conduct a COA briefing
+      - Select or modify COAs for continued analysis
+    todo: "TODO(SME): check the COA development tasks against FM 5-0 (2022), chapter 5."
+  - id: coa-analysis
+    title: Course of action analysis (wargaming)
+    summary: Wargame each course of action against the most likely and most dangerous enemy actions to refine it.
+    share: null
+    inputs: [Approved COAs, Evaluation criteria, Enemy COAs]
+    outputs:
+      - Refined COAs
+      - Potential decision points
+      - Synchronization matrix
+      - Decision support template and matrix
+      - Branches and sequels
+      - Refined risk assessment
+    checklist:
+      - Gather the tools
+      - List all friendly forces
+      - List assumptions
+      - List known critical events and decision points
+      - Select the wargame method
+      - Select a technique to record and display results
+      - Wargame the operation and assess the results
+      - Conduct a wargame briefing
+    todo: "TODO(SME): check the wargaming tasks against FM 5-0 (2022), chapter 5."
+  - id: coa-comparison
+    title: Course of action comparison
+    summary: Compare the courses of action against the evaluation criteria and recommend one to the commander.
+    share: null
+    inputs: [Wargame results, Evaluation criteria]
+    outputs: [Evaluated COAs, Recommended COA, Refined running estimates]
+    checklist:
+      - Conduct an advantages and disadvantages analysis
+      - Compare courses of action
+      - Conduct a COA decision briefing
+  - id: coa-approval
+    title: Course of action approval
+    summary: The commander selects a course of action, refines intent and CCIRs, and the staff issues a warning order.
+    share: null
+    inputs: [COA decision briefing]
+    outputs: [Commander-selected COA and modifications, Refined commander's intent, CCIRs and EEFIs, Warning order]
+    checklist:
+      - Commander selects or modifies a COA
+      - Refine the commander's intent, CCIRs and EEFIs
+      - Issue a warning order
+  - id: orders-production
+    title: Orders production, dissemination and transition
+    summary: Turn the approved course of action into a plan or order, issue it and make sure subordinates understand it.
+    share: null
+    inputs: [Approved COA, Refined commander's intent and guidance]
+    outputs: [Approved operation plan or order, Subordinates who understand the plan or order]
+    checklist:
+      - Prepare the order or plan
+      - Commander approves the order or plan
+      - Issue the order or plan
+      - Conduct confirmation briefs
+      - Transition to subordinate units and the current operations cell

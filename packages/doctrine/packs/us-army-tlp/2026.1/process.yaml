@@ -1,0 +1,55 @@
+name: Troop leading procedures (TLP)
+source: FM 5-0 (2022), chapter 10; ATP 3-21.8
+todo: "TODO(SME): TLP steps overlap and repeat; no fixed share of time per step. Steps split time evenly."
+steps:
+  - {
+      id: receive-mission,
+      title: Receive the mission,
+      summary: Receive the order or anticipate a mission,
+      make an initial assessment and plan the use of time.,
+      share: null,
+    }
+  - {
+      id: issue-warno,
+      title: Issue a warning order,
+      summary: Give subordinates what is known so they can start preparing.,
+      share: null,
+    }
+  - {
+      id: tentative-plan,
+      title: Make a tentative plan,
+      summary: Analyze the mission and develop and compare courses of action in a compressed form.,
+      share: null,
+    }
+  - {
+      id: initiate-movement,
+      title: Initiate movement,
+      summary: Start any movement needed to position the unit for the mission.,
+      share: null,
+    }
+  - {
+      id: reconnaissance,
+      title: Conduct reconnaissance,
+      summary: Confirm or refine the tentative plan with personal or map reconnaissance.,
+      share: null,
+    }
+  - {
+      id: complete-plan,
+      title: Complete the plan,
+      summary: Finalize the plan using reconnaissance results and updated information.,
+      share: null,
+    }
+  - {
+      id: issue-order,
+      title: Issue the order,
+      summary: Issue the order,
+      ideally with a terrain model and confirmation briefs.,
+      share: null,
+    }
+  - {
+      id: supervise,
+      title: Supervise and refine,
+      summary: Supervise preparation through rehearsals and inspections,
+      and refine the plan.,
+      share: null,
+    }

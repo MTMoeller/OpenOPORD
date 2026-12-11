@@ -1,0 +1,5 @@
+cardTypes:
+  Question: { label: RFI, plural: RFIs }
+terms:
+  staffPlanningComplete: Staff planning complete (orders issued)
+  subordinateTime: Time for subordinate units

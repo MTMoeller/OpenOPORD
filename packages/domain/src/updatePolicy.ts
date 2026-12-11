@@ -1,0 +1,225 @@
+/**
+ * Write policy for live edits (ADR-0001). The collaboration server calls `checkUpdate` for every Yjs update sent by a
+ * section lead or contributor before applying it. The update is decoded without applying it; each inserted or
+ * deleted item is traced to its place in the plan document (which Card, document, step or thread) and checked against
+ * what the role may change. Anything that cannot be traced is denied.
+ */
+import * as Y from 'yjs';
+import { cardsMap, documentIdFromFragment, documentsMap, processMap, ROOTS } from './planDoc';
+import type { PlanRole } from './roles';
+
+export interface ChangeLocation {
+  /** Root type name, for example "cards" or "doc:<documentId>". */
+  root: string;
+  /** Map keys from the root down to the changed item; "#" for a position in an array or XML node. */
+  path: string[];
+  kind: 'insert' | 'delete';
+}
+
+export interface UpdateDescription {
+  changes: ChangeLocation[];
+  /** Items the decoder could not trace to a place in the document. */
+  unattributed: number;
+}
+
+type Loc = { root: string; path: string[] };
+const NOOP = 'noop' as const;
+type Resolved = Loc | typeof NOOP | null;
+
+const MAX_DEPTH = 256;
+
+export function describeUpdate(doc: Y.Doc, update: Uint8Array): UpdateDescription {
+  const { structs, ds } = Y.decodeUpdate(update);
+
+  const decoded = new Map<number, Y.Item[]>();
+  for (const s of structs) {
+    if (!(s instanceof Y.Item)) continue; // GC and Skip structs carry no content
+    const list = decoded.get(s.id.client) ?? [];
+    list.push(s);
+    decoded.set(s.id.client, list);
+  }
+  for (const list of decoded.values()) list.sort((a, b) => a.id.clock - b.id.clock);
+
+  const findDecoded = (id: Y.ID): Y.Item | undefined => {
+    const list = decoded.get(id.client);
+    if (!list) return undefined;
+    let lo = 0;
+    let hi = list.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const item = list[mid] as Y.Item;
+      if (id.clock < item.id.clock) hi = mid - 1;
+      else if (id.clock >= item.id.clock + item.length) lo = mid + 1;
+      else return item;
+    }
+    return undefined;
+  };
+
+  const findIntegrated = (id: Y.ID): Y.Item | Y.GC | undefined => {
+    const list = doc.store.clients.get(id.client);
+    if (!list || id.clock >= Y.getState(doc.store, id.client)) return undefined;
+    return list[Y.findIndexSS(list, id.clock)];
+  };
+
+  const locIntegrated = (item: Y.Item): Resolved => {
+    const path: string[] = [];
+    let current: Y.Item = item;
+    for (let depth = 0; depth < MAX_DEPTH; depth++) {
+      path.unshift(current.parentSub ?? '#');
+      const parent = current.parent;
+      if (!(parent instanceof Y.AbstractType)) return null;
+      const parentItem = parent._item;
+      if (parentItem === null) return { root: Y.findRootTypeKey(parent), path };
+      current = parentItem;
+    }
+    return null;
+  };
+
+  const resolveId = (id: Y.ID, depth: number): Resolved => {
+    const fromUpdate = findDecoded(id);
+    if (fromUpdate) return locDecoded(fromUpdate, depth + 1);
+    const integrated = findIntegrated(id);
+    if (!integrated) return null;
+    if (integrated instanceof Y.GC) return NOOP; // relative to collected content: Yjs drops it as well
+    return locIntegrated(integrated);
+  };
+
+  const locDecoded = (item: Y.Item, depth: number): Resolved => {
+    if (depth > MAX_DEPTH) return null;
+    const parent = item.parent as unknown;
+    if (parent === null || parent === undefined) {
+      // Parent info is omitted when the item has a neighbor: it shares the neighbor's parent and key.
+      const neighbor = item.origin ?? item.rightOrigin;
+      return neighbor ? resolveId(neighbor, depth) : null;
+    }
+    if (typeof parent === 'string') return { root: parent, path: [item.parentSub ?? '#'] };
+    if (parent instanceof Y.ID) {
+      const holder = resolveId(parent, depth);
+      if (holder === null || holder === NOOP) return holder;
+      return { root: holder.root, path: [...holder.path, item.parentSub ?? '#'] };
+    }
+    return null;
+  };
+
+  const changes: ChangeLocation[] = [];
+  let unattributed = 0;
+  const record = (loc: Resolved, kind: ChangeLocation['kind']) => {
+    if (loc === NOOP) return;
+    if (loc === null) unattributed++;
+    else changes.push({ root: loc.root, path: loc.path, kind });
+  };
+
+  for (const list of decoded.values()) {
+    for (const item of list) record(locDecoded(item, 0), 'insert');
+  }
+
+  for (const [client, deletes] of ds.clients) {
+    for (const del of deletes) {
+      let clock = del.clock;
+      const end = del.clock + del.len;
+      while (clock < end) {
+        const id = Y.createID(client, clock);
+        const fromUpdate = findDecoded(id);
+        if (fromUpdate) {
+          record(locDecoded(fromUpdate, 0), 'delete');
+          clock = fromUpdate.id.clock + fromUpdate.length;
+          continue;
+        }
+        const integrated = findIntegrated(id);
+        if (!integrated) {
+          unattributed++;
+          break;
+        }
+        if (integrated instanceof Y.Item && !integrated.deleted) record(locIntegrated(integrated), 'delete');
+        clock = integrated.id.clock + integrated.length;
+      }
+    }
+  }
+
+  return { changes, unattributed };
+}
+
+export interface WriteContext {
+  role: PlanRole;
+  userId: string;
+  staffSection: string | null;
+}
+
+export type PolicyDecision = { allowed: true } | { allowed: false; reason: string };
+
+const CARD_STAMP_KEYS = new Set(['updatedBy', 'updatedAt']);
+
+/** Returns a reason when the change is not allowed, or null. */
+function checkChange(doc: Y.Doc, change: ChangeLocation, ctx: WriteContext): string | null {
+  const isLead = ctx.role === 'section_lead';
+  const { root, path } = change;
+  const key = path[0];
+
+  if (root === ROOTS.threads) return null;
+
+  if (root === ROOTS.cards) {
+    if (!key || key === '#') return 'Unexpected change to the Card list.';
+    const card = cardsMap(doc).get(key);
+    if (!(card instanceof Y.Map)) {
+      return isLead ? null : 'Only planners and section leads can create Cards.';
+    }
+    const owner = card.get('ownerSection');
+    if (isLead && ((ctx.staffSection && owner === ctx.staffSection) || card.get('createdBy') === ctx.userId)) {
+      return null;
+    }
+    if (card.get('assignee') === ctx.userId) {
+      const isStatus = path[1] === 'fields' && path[2] === 'status' && path.length === 3;
+      const isStamp = path.length === 2 && CARD_STAMP_KEYS.has(path[1] ?? '');
+      if (isStatus || isStamp) return null;
+      return 'You can change only the status of a Task assigned to you.';
+    }
+    return 'This Card is not assigned to you or your section.';
+  }
+
+  if (root === ROOTS.links) {
+    return isLead ? null : 'Only planners and section leads can link Cards.';
+  }
+
+  if (root === ROOTS.documents) {
+    if (!isLead) return 'Only planners and section leads can change document settings.';
+    if (!key || key === '#') return 'Unexpected change to the document list.';
+    const meta = documentsMap(doc).get(key);
+    if (!(meta instanceof Y.Map)) return null; // a section lead may start a document for their section
+    return ctx.staffSection && meta.get('ownerSection') === ctx.staffSection
+      ? null
+      : 'This document belongs to another section.';
+  }
+
+  const documentId = documentIdFromFragment(root);
+  if (documentId !== null) {
+    const meta = documentsMap(doc).get(documentId);
+    if (!(meta instanceof Y.Map)) return 'Unknown document.';
+    const assignees = meta.get('assignees');
+    if (Array.isArray(assignees) && assignees.includes(ctx.userId)) return null;
+    if (isLead && ctx.staffSection && meta.get('ownerSection') === ctx.staffSection) return null;
+    return 'This document is not assigned to you or your section.';
+  }
+
+  if (root === ROOTS.process) {
+    if (!key || key === '#') return 'Unexpected change to the process tracker.';
+    const step = processMap(doc).get(key);
+    if (step instanceof Y.Map && step.get('owner') === ctx.userId) return null;
+    return 'Only the step owner or a planner can update this step.';
+  }
+
+  return `Changes to "${root}" are not allowed for your role.`;
+}
+
+export function checkUpdate(doc: Y.Doc, update: Uint8Array, ctx: WriteContext): PolicyDecision {
+  if (ctx.role === 'commander' || ctx.role === 'planner') return { allowed: true };
+  if (ctx.role !== 'section_lead' && ctx.role !== 'contributor') {
+    return { allowed: false, reason: 'Your role is read-only for this plan.' };
+  }
+  const { changes, unattributed } = describeUpdate(doc, update);
+  if (unattributed > 0) return { allowed: false, reason: 'Part of the update could not be checked.' };
+  for (const change of changes) {
+    const reason = checkChange(doc, change, ctx);
+    if (reason) return { allowed: false, reason };
+  }
+  return { allowed: true };
+}

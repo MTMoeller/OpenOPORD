@@ -1,0 +1,48 @@
+name: Joint planning process (JPP)
+source: JP 5-0, chapter V
+todo: "TODO(SME): JP 5-0 sets no share of planning time per step. Steps split time evenly."
+steps:
+  - {
+      id: planning-initiation,
+      title: Planning initiation,
+      summary: Planning begins when an appropriate authority recognizes the potential to use military capability.,
+      share: null,
+    }
+  - {
+      id: mission-analysis,
+      title: Mission analysis,
+      summary: Understand the problem and purpose of the operation and issue guidance to drive the rest of planning.,
+      share: null,
+    }
+  - {
+      id: coa-development,
+      title: Course of action development,
+      summary: Develop several distinct ways to accomplish the mission.,
+      share: null,
+    }
+  - {
+      id: coa-analysis,
+      title: Course of action analysis and wargaming,
+      summary: Wargame each course of action to find strengths,
+      weaknesses and decision points.,
+      share: null,
+    }
+  - {
+      id: coa-comparison,
+      title: Course of action comparison,
+      summary: Evaluate the courses of action against the criteria and identify the best one.,
+      share: null,
+    }
+  - {
+      id: coa-approval,
+      title: Course of action approval,
+      summary: The commander approves a course of action,
+      which becomes the basis of the plan.,
+      share: null,
+    }
+  - {
+      id: plan-development,
+      title: Plan or order development,
+      summary: Develop the approved course of action into a plan or order.,
+      share: null,
+    }

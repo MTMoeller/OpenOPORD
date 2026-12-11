@@ -1,0 +1,23 @@
+source: ATP 5-19, risk assessment matrix; DD Form 2977
+todo: "TODO(SME): confirm every cell against the current ATP 5-19 matrix before relying on computed risk levels."
+probability:
+  - { id: frequent, label: Frequent (A) }
+  - { id: likely, label: Likely (B) }
+  - { id: occasional, label: Occasional (C) }
+  - { id: seldom, label: Seldom (D) }
+  - { id: unlikely, label: Unlikely (E) }
+severity:
+  - { id: catastrophic, label: Catastrophic (I) }
+  - { id: critical, label: Critical (II) }
+  - { id: moderate, label: Moderate (III) }
+  - { id: negligible, label: Negligible (IV) }
+levels:
+  - { id: eh, label: Extremely high, color: "#B91C1C" }
+  - { id: h, label: High, color: "#EA580C" }
+  - { id: m, label: Medium, color: "#CA8A04" }
+  - { id: l, label: Low, color: "#15803D" }
+matrix:
+  catastrophic: { frequent: eh, likely: eh, occasional: h, seldom: h, unlikely: m }
+  critical: { frequent: eh, likely: h, occasional: h, seldom: m, unlikely: l }
+  moderate: { frequent: h, likely: m, occasional: m, seldom: l, unlikely: l }
+  negligible: { frequent: m, likely: l, occasional: l, seldom: l, unlikely: l }

@@ -4,12 +4,24 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./testing": "./src/testing.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "generate": "drizzle-kit generate",
     "migrate": "tsx src/migrate.ts"
   },
-  "dependencies": {"@electric-sql/pglite": "0.6.3", "@openopord/domain": "workspace:*", "drizzle-orm": "0.45.4", "pg": "8.23.1"},
-  "devDependencies": {"@types/pg": "^8.15.0", "drizzle-kit": "0.31.11", "tsx": "4.23.15"}
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@openopord/domain": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.15.0",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15"
+  }
 }
