@@ -184,7 +184,7 @@ function checkChange(doc: Y.Doc, change: ChangeLocation, ctx: WriteContext): str
     if (!isLead) return 'Only planners and section leads can change document settings.';
     if (!key || key === '#') return 'Unexpected change to the document list.';
     const meta = documentsMap(doc).get(key);
-    if (!(meta instanceof Y.Map)) return null; // a section lead may start a document for their section
+    if (!(meta instanceof Y.Map)) return 'Only planners and commanders can create documents.';
     return ctx.staffSection && meta.get('ownerSection') === ctx.staffSection
       ? null
       : 'This document belongs to another section.';

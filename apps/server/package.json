@@ -4,13 +4,13 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "dev": "tsx watch --clear-screen=false src/main.ts",
     "build": "node build.mjs",
     "start": "node dist/main.js",
-    "seed": "tsx src/seed/run.ts"
+    "seed": "tsx src/seed/run.ts",
+    "admin-invite": "tsx src/cli/adminInvite.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.27.0",
+    "fflate": "0.8.2",
     "tsx": "4.23.15"
   }
 }

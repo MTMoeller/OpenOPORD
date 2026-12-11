@@ -200,6 +200,22 @@ describe('checkUpdate: section lead', () => {
     expect(checkUpdate(server, annex, lead).allowed).toBe(true);
   });
 
+  it('may not create documents (the body would arrive before its settings exist on the server)', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) =>
+      createDocumentMeta(c, { kind: 'annex', title: 'New annex', ownerSection: 'S2' }, { userId: 'u-lead' }),
+    );
+    expect(checkUpdate(server, update, lead)).toMatchObject({ allowed: false });
+  });
+
+  it("may edit their section's document settings", () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) =>
+      (c.getMap('documents').get('annex-b') as Y.Map<unknown>).set('title', 'Intelligence (revised)'),
+    );
+    expect(checkUpdate(server, update, lead).allowed).toBe(true);
+  });
+
   it("may not edit another section's Cards or unassigned documents", () => {
     const server = seedServer();
     const edit = clientEdit(server, (c) => updateCard(c, 'fact-s4', { title: 'x' }, at));

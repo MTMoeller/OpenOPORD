@@ -111,7 +111,8 @@ export function cardLines(card: CardData, cardsById: ReadonlyMap<string, CardDat
   return { title: card.title || cardSummary(card) || '(untitled Card)', marking: card.marking, details };
 }
 
-function runsOf(nodes: PmNode[] | undefined): TextRun[] {
+/** Text runs of a node's inline content (text with marks and hard breaks). */
+export function runsOf(nodes: PmNode[] | undefined): TextRun[] {
   const runs: TextRun[] = [];
   let pendingBreak = false;
   for (const node of nodes ?? []) {
@@ -135,6 +136,15 @@ function runsOf(nodes: PmNode[] | undefined): TextRun[] {
 
 export function plainText(runs: readonly TextRun[]): string {
   return runs.map((r) => (r.breakBefore ? `\n${r.text}` : r.text)).join('');
+}
+
+/** All text under a node, blocks separated by newlines. */
+export function nodeText(node: PmNode | null | undefined): string {
+  if (!node) return '';
+  if (node.type === 'text') return node.text ?? '';
+  if (node.type === 'hardBreak') return '\n';
+  const inline = (node.content ?? []).every((c) => c.type === 'text' || c.type === 'hardBreak');
+  return (node.content ?? []).map(nodeText).join(inline ? '' : '\n');
 }
 
 export interface BuildOrderOptions {

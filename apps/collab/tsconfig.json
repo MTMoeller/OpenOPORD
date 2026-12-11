@@ -1,4 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src", "*.ts", "*.mts"]
+  "include": ["src", "*.ts", "*.mts"],
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"]
+  }
 }

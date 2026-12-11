@@ -1,6 +1,7 @@
 export * from './api';
 export * from './cards';
 export * from './collabToken';
+export * from './content';
 export * from './grid';
 export * from './markings';
 export * from './numbering';
