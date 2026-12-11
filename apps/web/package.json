@@ -1,0 +1,16 @@
+{
+  "name": "@openopord/web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {"@hocuspocus/provider": "4.10.0", "@openopord/doctrine": "workspace:*", "@openopord/domain": "workspace:*", "@openopord/editor-schema": "workspace:*", "@openopord/ui": "workspace:*", "@tanstack/react-query": "5.108.7", "@tanstack/react-router": "1.171.0", "@tiptap/core": "3.35.2", "@tiptap/extension-collaboration": "3.35.2", "@tiptap/extension-collaboration-caret": "3.35.2", "@tiptap/pm": "3.35.2", "@tiptap/react": "3.35.2", "@tiptap/starter-kit": "3.35.2", "@tiptap/y-tiptap": "3.3.2", "lucide-react": "1.89.0", "radix-ui": "1.8.4", "react": "19.3.1", "react-dom": "19.3.1", "yjs": "13.6.33"},
+  "devDependencies": {"@tailwindcss/vite": "4.3.5", "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "@vitejs/plugin-react": "6.3.1", "jsdom": "^27.0.0", "tailwindcss": "4.3.5", "vite": "8.4.2"}
+}

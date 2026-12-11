@@ -1,0 +1,16 @@
+{
+  "name": "@openopord/collab",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "build": "node build.mjs",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {"@hocuspocus/server": "4.10.0", "@openopord/db": "workspace:*", "@openopord/domain": "workspace:*", "@openopord/editor-schema": "workspace:*", "drizzle-orm": "0.45.4", "yjs": "13.6.33"},
+  "devDependencies": {"@hocuspocus/provider": "4.10.0", "esbuild": "^0.27.0", "tsx": "4.23.15", "ws": "8.23.2"}
+}

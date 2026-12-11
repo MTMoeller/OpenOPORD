@@ -1,0 +1,13 @@
+{
+  "name": "@openopord/doctrine",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./loader": "./src/loader.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {"@openopord/domain": "workspace:*", "yaml": "2.9.1", "zod": "4.6.7"},
+  "devDependencies": {}
+}

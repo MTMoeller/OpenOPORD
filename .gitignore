@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.turbo/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+data/
+test-results/
+playwright-report/
+blob-report/
+apps/web/dev-dist/
+.DS_Store

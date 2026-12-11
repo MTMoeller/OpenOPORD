@@ -1,0 +1,13 @@
+{
+  "name": "@openopord/editor-schema",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {"@openopord/domain": "workspace:*", "@tiptap/core": "3.35.2", "@tiptap/pm": "3.35.2", "@tiptap/starter-kit": "3.35.2", "@tiptap/y-tiptap": "3.3.2", "yjs": "13.6.33"},
+  "devDependencies": {}
+}
