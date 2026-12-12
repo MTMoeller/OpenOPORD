@@ -1,24 +1,17 @@
 import { connect } from '@openopord/db';
+import { ConfigError, loadCollabConfig } from './config';
 import { createCollabServer } from './server';
 
-const databaseUrl = process.env.DATABASE_URL;
-const secret = process.env.COLLAB_SECRET ?? '';
-if (!databaseUrl) {
-  console.error('Configuration error: set DATABASE_URL.');
-  process.exit(1);
-}
-if (secret.length < 32) {
-  console.error('Configuration error: set COLLAB_SECRET to the same random string (32+ characters) as the API server.');
+let config: ReturnType<typeof loadCollabConfig>;
+try {
+  config = loadCollabConfig(process.env);
+} catch (error) {
+  console.error(`Configuration error: ${error instanceof ConfigError ? error.message : String(error)}`);
   process.exit(1);
 }
 
-const pg = connect(databaseUrl);
-const server = createCollabServer({
-  db: pg.db,
-  secret,
-  port: Number(process.env.PORT ?? 3001),
-  host: process.env.HOST ?? '0.0.0.0',
-});
+const pg = connect(config.databaseUrl);
+const server = createCollabServer({ db: pg.db, secret: config.secret, port: config.port, host: config.host });
 
 const shutdown = async () => {
   await server.destroy();

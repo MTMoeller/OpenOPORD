@@ -1,6 +1,7 @@
 /**
  * Server configuration from environment variables. See `.env.example` for descriptions and defaults.
  */
+import { readFileSync } from 'node:fs';
 
 export interface OidcConfig {
   issuer: string;
@@ -38,6 +39,26 @@ export interface Config {
 
 export class ConfigError extends Error {}
 
+/**
+ * A secret from `NAME`, or from the file named by `NAME_FILE` (Docker secrets, or a volume the Compose init step
+ * fills). Surrounding whitespace in the file is ignored.
+ */
+export function readSecret(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  readFile: (path: string) => string = (path) => readFileSync(path, 'utf8'),
+): string {
+  const value = env[name];
+  if (value) return value;
+  const file = env[`${name}_FILE`];
+  if (!file) return '';
+  try {
+    return readFile(file).trim();
+  } catch {
+    throw new ConfigError(`${name}_FILE points to ${file}, which cannot be read.`);
+  }
+}
+
 function bool(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback;
   return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
@@ -54,9 +75,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const databaseUrl = env.DATABASE_URL;
   if (!databaseUrl)
     throw new ConfigError('Set DATABASE_URL, for example postgres://user:pass@localhost:5432/openopord.');
-  const collabSecret = env.COLLAB_SECRET ?? '';
+  const collabSecret = readSecret(env, 'COLLAB_SECRET');
   if (collabSecret.length < 32)
-    throw new ConfigError('Set COLLAB_SECRET to a random string of at least 32 characters.');
+    throw new ConfigError('Set COLLAB_SECRET (or COLLAB_SECRET_FILE) to a random string of at least 32 characters.');
   const publicUrl = (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
 
   let oidc: OidcConfig | null = null;
