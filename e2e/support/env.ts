@@ -8,7 +8,14 @@ export const E2E = {
   webPort: Number(process.env.E2E_WEB_PORT ?? 5190),
   databaseUrl: process.env.E2E_DATABASE_URL ?? 'postgres://openopord:openopord@localhost:5432/openopord_e2e',
   collabSecret: 'e2e-only-collab-secret-not-for-production-use',
-  password: 'openopord-demo',
+  password: process.env.E2E_PASSWORD ?? 'openopord-demo',
 };
 
-export const WEB_URL = `http://127.0.0.1:${E2E.webPort}`;
+/**
+ * Set E2E_BASE_URL to test a stack that is already running, such as `docker compose up` on http://localhost:8080,
+ * instead of starting one. That stack must be freshly seeded with the demo and allow many sign-ins
+ * (LOGIN_RATE_LIMIT=1000), because the specs change the demo plan and sign in often.
+ */
+export const EXTERNAL_URL = process.env.E2E_BASE_URL;
+
+export const WEB_URL = EXTERNAL_URL ?? `http://127.0.0.1:${E2E.webPort}`;
