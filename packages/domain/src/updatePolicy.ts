@@ -1,10 +1,12 @@
 /**
- * Write policy for live edits (ADR-0001). The collaboration server calls `checkUpdate` for every Yjs update sent by a
- * section lead or contributor before applying it. The update is decoded without applying it; each inserted or
- * deleted item is traced to its place in the plan document (which Card, document, step or thread) and checked against
- * what the role may change. Anything that cannot be traced is denied.
+ * Write policy for live edits (ADR-0001). The collaboration server calls `checkUpdate` for every Yjs update a person
+ * sends before applying it. The update is decoded without applying it; each inserted or deleted item is traced to its
+ * place in the plan document (which Card, document, step or thread). Every marking it sets must be allowed by the
+ * organization's marking settings; section leads' and contributors' changes are also checked against what their role
+ * may change. Anything that cannot be traced is denied.
  */
 import * as Y from 'yjs';
+import { ceilingMarking, isAllowedMarking, type MarkingSettings } from './markings';
 import { cardsMap, documentIdFromFragment, documentsMap, processMap, ROOTS } from './planDoc';
 import type { PlanRole } from './roles';
 
@@ -14,6 +16,8 @@ export interface ChangeLocation {
   /** Map keys from the root down to the changed item; "#" for a position in an array or XML node. */
   path: string[];
   kind: 'insert' | 'delete';
+  /** For an inserted map entry or element attribute: the plain value it sets (strings, numbers, null). */
+  value?: unknown;
 }
 
 export interface UpdateDescription {
@@ -103,14 +107,23 @@ export function describeUpdate(doc: Y.Doc, update: Uint8Array): UpdateDescriptio
 
   const changes: ChangeLocation[] = [];
   let unattributed = 0;
-  const record = (loc: Resolved, kind: ChangeLocation['kind']) => {
+  const record = (loc: Resolved, kind: ChangeLocation['kind'], item?: Y.Item) => {
     if (loc === NOOP) return;
-    if (loc === null) unattributed++;
-    else changes.push({ root: loc.root, path: loc.path, kind });
+    if (loc === null) {
+      unattributed++;
+      return;
+    }
+    const change: ChangeLocation = { root: loc.root, path: loc.path, kind };
+    // A map entry or attribute holds one plain value (ContentAny). An item that replaces an earlier value of the same
+    // key carries no key of its own; its location, and so the key, comes from the item it replaces.
+    if (item && loc.path[loc.path.length - 1] !== '#' && item.content instanceof Y.ContentAny) {
+      change.value = item.content.getContent()[0];
+    }
+    changes.push(change);
   };
 
   for (const list of decoded.values()) {
-    for (const item of list) record(locDecoded(item, 0), 'insert');
+    for (const item of list) record(locDecoded(item, 0), 'insert', item);
   }
 
   for (const [client, deletes] of ds.clients) {
@@ -210,13 +223,46 @@ function checkChange(doc: Y.Doc, change: ChangeLocation, ctx: WriteContext): str
   return `Changes to "${root}" are not allowed for your role.`;
 }
 
-export function checkUpdate(doc: Y.Doc, update: Uint8Array, ctx: WriteContext): PolicyDecision {
-  if (ctx.role === 'commander' || ctx.role === 'planner') return { allowed: true };
-  if (ctx.role !== 'section_lead' && ctx.role !== 'contributor') {
+/**
+ * Every marking an update sets (a Card's marking, the portion marking of an order heading or paragraph) must be a
+ * configured marking at or below the highest allowed marking. Clearing a marking is always allowed.
+ */
+export function checkMarkings(changes: readonly ChangeLocation[], settings: MarkingSettings): PolicyDecision {
+  for (const change of changes) {
+    if (change.kind !== 'insert' || change.path[change.path.length - 1] !== 'marking') continue;
+    const { value } = change;
+    if (value === undefined || value === null || value === '') continue;
+    if (typeof value === 'string' && isAllowedMarking(settings, value)) continue;
+    return {
+      allowed: false,
+      reason: `Content can carry markings up to ${ceilingMarking(settings).label}; "${String(value)}" is not allowed.`,
+    };
+  }
+  return { allowed: true };
+}
+
+/**
+ * Checks one update before it is applied. With `markings`, every role's update is decoded and its markings checked;
+ * without, planners' and commanders' updates are not decoded.
+ */
+export function checkUpdate(
+  doc: Y.Doc,
+  update: Uint8Array,
+  ctx: WriteContext,
+  markings?: MarkingSettings,
+): PolicyDecision {
+  const fullRole = ctx.role === 'commander' || ctx.role === 'planner';
+  if (!fullRole && ctx.role !== 'section_lead' && ctx.role !== 'contributor') {
     return { allowed: false, reason: 'Your role is read-only for this plan.' };
   }
+  if (fullRole && !markings) return { allowed: true };
   const { changes, unattributed } = describeUpdate(doc, update);
   if (unattributed > 0) return { allowed: false, reason: 'Part of the update could not be checked.' };
+  if (markings) {
+    const decision = checkMarkings(changes, markings);
+    if (!decision.allowed) return decision;
+  }
+  if (fullRole) return { allowed: true };
   for (const change of changes) {
     const reason = checkChange(doc, change, ctx);
     if (reason) return { allowed: false, reason };

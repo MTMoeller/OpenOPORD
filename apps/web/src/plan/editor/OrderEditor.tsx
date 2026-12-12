@@ -167,6 +167,10 @@ export function EditorToolbar({
   });
   const [dialog, setDialog] = useState<'card' | 'list' | 'comment' | null>(null);
   const markingOptions = allowedMarkings(settings).map((m) => ({ value: m.id, label: `${portionMark(m)} ${m.label}` }));
+  // A marking set before the highest allowed marking was lowered stays visible instead of showing as another value.
+  if (section?.marking && !markingOptions.some((o) => o.value === section.marking)) {
+    markingOptions.push({ value: section.marking, label: `${section.marking} (not allowed)` });
+  }
   const blockValue = state.heading ? `h${state.level || 1}` : 'p';
   const setHeadingAttr = (key: string, value: unknown) => {
     if (!section) return;

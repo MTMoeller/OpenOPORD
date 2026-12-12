@@ -1,4 +1,4 @@
-import { snapshots } from '@openopord/db';
+import { getOrgSettings, organizations, snapshots } from '@openopord/db';
 import { readCards, readDocuments, updateCard } from '@openopord/domain';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -139,5 +139,47 @@ describe('issuing orders', () => {
   it('refuses unknown documents and other roles', async () => {
     expect((await commander.post(`${planUrl()}/issue`, { documentId: 'nope' })).statusCode).toBe(404);
     expect((await planner.post(`${planUrl()}/issue`, { documentId: 'nope' })).statusCode).toBe(403);
+  });
+});
+
+describe('restoring under a lower marking ceiling', () => {
+  it('refuses to restore a version that carries markings above the highest allowed marking', async () => {
+    const doc = await loadDoc(t.store, t.demo.planId);
+    const card = readCards(doc).find((c) => c.title === 'Seize OBJ BLUE');
+    if (!card) throw new Error('no card');
+    const mark = async (marking: string | null) => {
+      const live = await loadDoc(t.store, t.demo.planId);
+      const sv = Y.encodeStateVector(live);
+      updateCard(live, card.id, { marking }, { userId: t.ids.planner as string });
+      await t.store.applyUpdate(t.demo.planId, Y.encodeStateAsUpdate(live, sv), {
+        userId: t.ids.planner as string,
+        name: 'p',
+      });
+    };
+    const original = card.marking ?? null;
+    await mark('CUI');
+    const saved = await planner.post(`${planUrl()}/snapshots`, { label: 'Marked CUI' });
+    await mark(original);
+    const settings = await getOrgSettings(t.db, t.demo.orgId);
+    const setCeiling = (ceilingId: string | null) =>
+      t.db
+        .update(organizations)
+        .set({ settings: { ...settings, markings: { ...settings.markings, ceilingId } } })
+        .where(eq(organizations.id, t.demo.orgId));
+    await setCeiling('U');
+    try {
+      const versions = async () => (await planner.get(`${planUrl()}/snapshots`)).json().length as number;
+      const before = await versions();
+      const refused = await planner.post(`${planUrl()}/snapshots/${saved.json().id}/restore`);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.message).toMatch(/carries markings above UNCLASSIFIED.*\(CUI\)/);
+      // Nothing changed: no pre-restore version, and the Card keeps its marking.
+      expect(await versions()).toBe(before);
+      expect(readCards(await loadDoc(t.store, t.demo.planId)).find((c) => c.id === card.id)?.marking ?? null).toBe(
+        original,
+      );
+    } finally {
+      await setCeiling(settings.markings.ceilingId ?? null);
+    }
   });
 });

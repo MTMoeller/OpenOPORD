@@ -63,8 +63,9 @@ export function OrgTab() {
         </h2>
         <p className="mt-1 text-sm text-muted">
           The system marking is the banner on every screen. Content can carry any marking up to the highest allowed
-          marking; screens and products show the highest marking of what they contain. Rank orders markings from least
-          (0) to most restrictive.
+          marking; screens and products show the highest marking of what they contain. Lowering the highest allowed
+          marking keeps existing markings but refuses new ones above it. Rank orders markings from least (0) to most
+          restrictive.
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <SelectField

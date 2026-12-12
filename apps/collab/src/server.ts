@@ -3,8 +3,9 @@
  *
  * - Authentication: an HMAC collaboration token from the API server (5 minutes, bound to user and plan); the role is
  *   re-read from Postgres. Observers connect read-only; partners are refused.
- * - Authorization of writes: every update from a contributor or section lead is decoded and checked against the write
- *   policy before it is applied. A forbidden update closes that client's session with a "forbidden:" reason.
+ * - Authorization of writes: every update from a writing role is decoded before it is applied. Markings it sets must not
+ *   exceed the organization's highest allowed marking; contributors and section leads are also held to the write
+ *   policy for their role. A forbidden update closes that client's session with a "forbidden:" reason.
  * - Persistence: the full state is stored in Postgres (debounced) with a refreshed Card projection and an activity
  *   entry per user summarizing what they changed.
  * - Internal endpoints for the API server (shared secret): read state, apply an update, replace content.
@@ -12,12 +13,22 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type Hocuspocus, Server } from '@hocuspocus/server';
-import { type Db, loadPlanState, planAccessFor, plans, recordActivity, savePlanDoc, users } from '@openopord/db';
+import {
+  type Db,
+  getOrgSettings,
+  loadPlanState,
+  planAccessFor,
+  plans,
+  recordActivity,
+  savePlanDoc,
+  users,
+} from '@openopord/db';
 import {
   canPlan,
   checkUpdate,
   describeUpdate,
   documentIdFromFragment,
+  type MarkingSettings,
   type PlanContent,
   type PlanRole,
   ROOTS,
@@ -39,6 +50,8 @@ export interface CollabOptions {
   maxDebounce?: number;
   /** How often to re-check the roles of connected people, in ms (default 60000; 0 disables). */
   revalidateEvery?: number;
+  /** How long an organization's marking settings are cached, in ms (default 10000). */
+  settingsTtl?: number;
   log?: (message: string, extra?: unknown) => void;
 }
 
@@ -185,6 +198,19 @@ export function createCollabServer(options: CollabOptions): Server & { revalidat
     };
   };
 
+  /** The organization's marking settings, cached briefly: they are read for every update from a writing role. */
+  const settingsTtl = options.settingsTtl ?? 10_000;
+  const markingCache = new Map<string, { at: number; markings: Promise<MarkingSettings> }>();
+  const markingsFor = (orgId: string): Promise<MarkingSettings> => {
+    const hit = markingCache.get(orgId);
+    if (hit && Date.now() - hit.at < settingsTtl) return hit.markings;
+    const markings = getOrgSettings(db, orgId).then((s) => s.markings);
+    markingCache.set(orgId, { at: Date.now(), markings });
+    // Don't keep a failed read: the next update tries again.
+    markings.catch(() => markingCache.delete(orgId));
+    return markings;
+  };
+
   const planLookup = async (planId: string) => {
     const [row] = await db.select({ orgId: plans.orgId }).from(plans).where(eq(plans.id, planId));
     return row ?? null;
@@ -265,12 +291,13 @@ export function createCollabServer(options: CollabOptions): Server & { revalidat
       // 1 = sync step 2 (the client's missing updates), 2 = a live update. Step 1 only carries a state vector.
       if (type !== 1 && type !== 2) return;
       const ctx = context as ConnectionContext;
-      if (connection.readOnly || ctx.role === 'planner' || ctx.role === 'commander') return;
-      const decision = checkUpdate(document, payload, {
-        role: ctx.role,
-        userId: ctx.userId,
-        staffSection: ctx.staffSection,
-      });
+      if (connection.readOnly) return;
+      const decision = checkUpdate(
+        document,
+        payload,
+        { role: ctx.role, userId: ctx.userId, staffSection: ctx.staffSection },
+        await markingsFor(ctx.orgId),
+      );
       if (!decision.allowed) {
         log(`Rejected an update from ${ctx.userId} on ${document.name}: ${decision.reason}`);
         throw new PolicyError(`forbidden: ${decision.reason}`);

@@ -15,10 +15,12 @@ import {
   users,
 } from '@openopord/db';
 import {
+  ceilingMarking,
   comparePlanContent,
   type ExportView,
   highestMarking,
   IssueOrderBody,
+  isAllowedMarking,
   type PlanContent,
   planMarkingIds,
   SnapshotBody,
@@ -30,7 +32,7 @@ import type { FastifyInstance } from 'fastify';
 import * as Y from 'yjs';
 import { isUuid, type PlanContext, requirePlan } from '../access';
 import type { AppDeps } from '../app';
-import { badRequest, notFound, parse } from '../errors';
+import { badRequest, conflict, notFound, parse } from '../errors';
 import { orderDocx } from '../exports/docx';
 import { orderHtml, pdfHeaderFooter } from '../exports/html';
 import { buildProduct, exportFilename, formatOrderNumber, orderTypeFor } from '../exports/product';
@@ -206,6 +208,15 @@ export function snapshotRoutes(app: FastifyInstance, deps: AppDeps): void {
     const ctx = await requirePlan(db, req, req.params.id, 'plan.restore');
     const target = await findSnapshot(ctx.plan.id, req.params.sid);
     const settings = await getOrgSettings(db, ctx.plan.orgId);
+    // A version saved before the highest allowed marking was lowered may carry markings that are no longer allowed.
+    const above = [...new Set(planMarkingIds(target.content as PlanContent))].filter(
+      (id): id is string => !!id && !isAllowedMarking(settings.markings, id),
+    );
+    if (above.length > 0) {
+      throw conflict(
+        `Version ${target.number} carries markings above ${ceilingMarking(settings.markings).label}, the highest your organization allows (${above.join(', ')}). An administrator can raise the highest allowed marking first.`,
+      );
+    }
     const current = await live(ctx.plan.id);
     // Keep the current state first, so a restore can itself be undone.
     const before = await insertSnapshot(db, {

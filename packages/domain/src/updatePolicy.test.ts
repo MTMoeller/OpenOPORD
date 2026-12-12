@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { DEFAULT_MARKING_SETTINGS, type MarkingSettings } from './markings';
 import {
   addThreadMessage,
   createCard,
@@ -22,6 +23,7 @@ import {
   canEditDocumentSettings,
   canEditStep,
   cardEditRight,
+  checkMarkings,
   checkUpdate,
   describeUpdate,
   type WriteContext,
@@ -257,6 +259,99 @@ describe('checkUpdate: other roles', () => {
     expect(checkUpdate(server, update, { role: 'partner', userId: 'u-contrib', staffSection: null }).allowed).toBe(
       false,
     );
+  });
+});
+
+describe('checkUpdate: marking ceiling', () => {
+  const planner: WriteContext = { role: 'planner', userId: 'u-planner', staffSection: null };
+  /** Content may carry UNCLASSIFIED at most. */
+  const ceilingU: MarkingSettings = { ...DEFAULT_MARKING_SETTINGS, ceilingId: 'U' };
+  const portion = (doc: Y.Doc, id: string) => doc.getXmlFragment(fragmentName(id)).get(0) as Y.XmlElement;
+
+  function withMarkedCard(): Y.Doc {
+    const server = seedServer();
+    createCard(server, { id: 'marked', type: 'Fact', title: 'Bridge class', marking: 'U', fields: {} }, admin);
+    return server;
+  }
+
+  it('reports the value a changed Card marking sets, also when it replaces an earlier value', () => {
+    const server = withMarkedCard();
+    const update = clientEdit(server, (c) => updateCard(c, 'marked', { marking: 'CUI' }, at));
+    const change = describeUpdate(server, update).changes.find((c) => c.path.join('/') === 'marked/marking');
+    expect(change).toMatchObject({ root: 'cards', kind: 'insert', value: 'CUI' });
+  });
+
+  it('denies a Card marking above the highest allowed marking, for planners too', () => {
+    const server = withMarkedCard();
+    const update = clientEdit(server, (c) => updateCard(c, 'marked', { marking: 'CUI' }, at));
+    const decision = checkUpdate(server, update, planner, ceilingU);
+    expect(decision).toEqual({
+      allowed: false,
+      reason: 'Content can carry markings up to UNCLASSIFIED; "CUI" is not allowed.',
+    });
+    expect(checkUpdate(server, update, planner, DEFAULT_MARKING_SETTINGS).allowed).toBe(true);
+  });
+
+  it('denies a new Card created above the ceiling and allows one at it', () => {
+    const server = seedServer();
+    const high = clientEdit(server, (c) =>
+      createCard(c, { id: 'new', type: 'Fact', title: 'New', marking: 'CUI', fields: {} }, at),
+    );
+    const ok = clientEdit(server, (c) =>
+      createCard(c, { id: 'new', type: 'Fact', title: 'New', marking: 'U', fields: {} }, at),
+    );
+    expect(checkUpdate(server, high, planner, ceilingU).allowed).toBe(false);
+    expect(checkUpdate(server, ok, planner, ceilingU).allowed).toBe(true);
+  });
+
+  it('denies markings the organization does not have and allows clearing a marking', () => {
+    const server = withMarkedCard();
+    const unknown = clientEdit(server, (c) => updateCard(c, 'marked', { marking: 'SECRET' }, at));
+    const cleared = clientEdit(server, (c) => updateCard(c, 'marked', { marking: null }, at));
+    expect(checkUpdate(server, unknown, planner, DEFAULT_MARKING_SETTINGS).allowed).toBe(false);
+    expect(checkUpdate(server, cleared, planner, ceilingU).allowed).toBe(true);
+  });
+
+  it('checks the portion marking of order paragraphs, live and on sync step 2', () => {
+    const server = seedServer();
+    const live = clientEdit(server, (c) => portion(c, 'opord').setAttribute('marking', 'CUI'));
+    const sync = clientEdit(server, (c) => portion(c, 'opord').setAttribute('marking', 'CUI'), 'sync');
+    expect(checkUpdate(server, live, planner, ceilingU).allowed).toBe(false);
+    expect(checkUpdate(server, sync, planner, ceilingU).allowed).toBe(false);
+    expect(checkUpdate(server, live, planner, DEFAULT_MARKING_SETTINGS).allowed).toBe(true);
+  });
+
+  it("applies to section leads on their own section's Cards before the role checks", () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) => updateCard(c, 'fact-s2', { marking: 'CUI' }, at));
+    expect(checkUpdate(server, update, lead).allowed).toBe(true);
+    expect(checkUpdate(server, update, lead, ceilingU).allowed).toBe(false);
+  });
+
+  it('ignores keys other than marking and text that only mentions a marking', () => {
+    const server = withMarkedCard();
+    const update = clientEdit(server, (c) => {
+      updateCard(c, 'marked', { title: 'CUI' }, at);
+      text(c, 'opord').insert(0, 'SECRET ');
+    });
+    expect(checkMarkings(describeUpdate(server, update).changes, ceilingU)).toEqual({ allowed: true });
+  });
+
+  it('denies an update it cannot trace once markings are checked, so nothing slips past the ceiling', () => {
+    const server = seedServer();
+    const stranger = new Y.Doc();
+    stranger.getXmlFragment('doc:opord').insert(0, [new Y.XmlElement('paragraph')]);
+    const s2 = new Y.Doc();
+    Y.applyUpdate(s2, Y.encodeStateAsUpdate(stranger));
+    const updates: Uint8Array[] = [];
+    s2.on('update', (u: Uint8Array) => updates.push(u));
+    (s2.getXmlFragment('doc:opord').get(0) as Y.XmlElement).setAttribute('marking', 'CUI');
+    const update = Y.mergeUpdates(updates);
+    expect(checkUpdate(server, update, planner).allowed).toBe(true);
+    expect(checkUpdate(server, update, planner, DEFAULT_MARKING_SETTINGS)).toEqual({
+      allowed: false,
+      reason: 'Part of the update could not be checked.',
+    });
   });
 });
 

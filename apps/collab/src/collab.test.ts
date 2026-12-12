@@ -1,6 +1,7 @@
 /**
  * The collaboration server with real WebSocket clients: authentication, read-only observers, refused partners, the
- * write policy on live updates, persistence with the Card projection and activity, and the internal endpoints.
+ * write policy and marking ceiling on live updates, persistence with the Card projection and activity, and the internal
+ * endpoints.
  */
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import {
@@ -38,6 +39,7 @@ let server: ReturnType<typeof createCollabServer>;
 let url: string;
 let http: string;
 const ids: Record<string, string> = {};
+let orgId = '';
 let planId = '';
 let leadCard = '';
 let assignedCard = '';
@@ -52,7 +54,7 @@ beforeAll(async () => {
     .insert(organizations)
     .values({ name: 'Test', settings: { markings: DEFAULT_MARKING_SETTINGS, aiPolicy: 'off' } })
     .returning();
-  const orgId = org?.id as string;
+  orgId = org?.id as string;
   const [unit] = await db.insert(units).values({ orgId, name: 'Brigade' }).returning();
   const unitId = unit?.id as string;
   for (const key of ['planner', 'lead', 'contributor', 'observer', 'partner', 'outsider']) {
@@ -119,6 +121,7 @@ beforeAll(async () => {
     debounce: 50,
     maxDebounce: 200,
     revalidateEvery: 0,
+    settingsTtl: 0,
     log: () => {},
   });
   await server.listen();
@@ -293,6 +296,46 @@ describe('write policy', () => {
     expect(await lead.closed).toMatch(/^forbidden: This document is not assigned to you or your section\./);
     lead.destroy();
     p.destroy();
+  });
+});
+
+describe('marking ceiling', () => {
+  const setCeiling = (ceilingId: string | null) =>
+    testDb.db
+      .update(organizations)
+      .set({ settings: { markings: { ...DEFAULT_MARKING_SETTINGS, ceilingId }, aiPolicy: 'off' } })
+      .where(eq(organizations.id, orgId));
+
+  it("closes the session of a planner who marks content above the organization's highest allowed marking", async () => {
+    await setCeiling('U');
+    try {
+      const p = await connect('planner');
+      const lead = await connect('lead');
+      updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
+      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
+      updateCard(p.doc, leadCard, { marking: 'CUI' }, { userId: ids.planner as string });
+      expect(await p.closed).toMatch(
+        /^forbidden: Content can carry markings up to UNCLASSIFIED; "CUI" is not allowed\./,
+      );
+      await new Promise((r) => setTimeout(r, 200));
+      expect(readCard(lead.doc, leadCard)?.marking).toBe('U');
+      expect(readCard(await storedDoc(), leadCard)?.marking).toBe('U');
+      p.destroy();
+      lead.destroy();
+    } finally {
+      await setCeiling(null);
+    }
+  });
+
+  it('allows the same marking again once the ceiling is raised', async () => {
+    const p = await connect('planner');
+    const lead = await connect('lead');
+    updateCard(p.doc, leadCard, { marking: 'CUI' }, { userId: ids.planner as string });
+    expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'CUI')).toBe(true);
+    updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
+    expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
+    p.destroy();
+    lead.destroy();
   });
 });
 
