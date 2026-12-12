@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type ConsoleMessage, expect, test } from '@playwright/test';
 import {
   expectAccessible,
   expectBanners,
@@ -86,9 +86,28 @@ test.describe('signed in', () => {
     await expectBanners(page, 'CUI');
     await expectAccessible(page);
 
+    // An unknown address shows the not-found page without first failing inside the signed-in shell.
+    const errors: string[] = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
     await page.goto('/no-such-page');
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
     await expectBanners(page, SYSTEM);
+    expect(errors).toEqual([]);
+  });
+
+  test('a screen that fails to render keeps the banner and offers a reload', async ({ page }) => {
+    await signIn(page, 'planner');
+    // A malformed plan list makes the home screen fail.
+    await page.route('**/api/plans', (route) => route.fulfill({ json: { unexpected: true } }));
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+    await expectBanners(page, SYSTEM);
+    await expectAccessible(page);
+    await page.unroute('**/api/plans');
+    await page.getByRole('button', { name: 'Reload the page' }).click();
+    await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();
   });
 
   test('admin screens show the banner and pass axe; other roles cannot open them', async ({ page }) => {
@@ -99,8 +118,17 @@ test.describe('signed in', () => {
       await expectBanners(page, SYSTEM);
       await expectAccessible(page);
     }
+    // Signing out leaves the signed-in shell cleanly, without a screen failing on the way out.
+    const errors: string[] = [];
+    const onConsole = (m: ConsoleMessage) => {
+      if (m.type() === 'error') errors.push(m.text());
+    };
+    page.on('console', onConsole);
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    page.off('console', onConsole);
+    expect(errors.filter((e) => !e.includes('401'))).toEqual([]);
 
     await signIn(page, 'planner');
     await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0);

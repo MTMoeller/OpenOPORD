@@ -17,9 +17,9 @@ export function AppLayout() {
     try {
       await api.post('/api/auth/logout');
     } finally {
-      queryClient.clear();
-      setBusy(false);
+      // Leave the signed-in shell before dropping the cached data: the shell cannot render without the person.
       await navigate({ to: '/login' });
+      queryClient.clear();
     }
   };
 

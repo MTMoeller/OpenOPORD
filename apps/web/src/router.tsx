@@ -5,6 +5,7 @@ import { AppLayout } from './components/AppLayout';
 import { MarkingFrame } from './components/marking';
 import { AccountPage } from './pages/AccountPage';
 import { AdminPage } from './pages/admin/AdminPage';
+import { ErrorPage } from './pages/ErrorPage';
 import { HomePage } from './pages/HomePage';
 import { InvitePage } from './pages/InvitePage';
 import { LoginPage } from './pages/LoginPage';
@@ -34,6 +35,12 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => (
     <MarkingFrame>
       <Outlet />
+    </MarkingFrame>
+  ),
+  // An error here replaces the root component, so the error screen brings its own banner.
+  errorComponent: () => (
+    <MarkingFrame>
+      <ErrorPage />
     </MarkingFrame>
   ),
   notFoundComponent: NotFoundPage,
@@ -117,6 +124,11 @@ export function createAppRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree,
     context: { queryClient },
+    // Unknown addresses show the root's not-found page. The default ("fuzzy") would render it inside the deepest
+    // matching layout, which for any address is the signed-in shell, before anyone is known to be signed in.
+    notFoundMode: 'root',
+    // Errors below the root keep the root's banner and show the error screen in place of the screen that failed.
+    defaultErrorComponent: ErrorPage,
     defaultPreload: 'intent',
     scrollRestoration: true,
   });
