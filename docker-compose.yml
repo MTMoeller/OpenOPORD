@@ -55,7 +55,8 @@ services:
       COLLAB_SECRET_FILE: /secrets/collab_secret
       COLLAB_INTERNAL_URL: http://collab:3001
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
-      TRUST_PROXY: "true"
+      # Only a proxy on this private network (the web container) may name the client address.
+      TRUST_PROXY: loopback,uniquelocal
       MIGRATE_ON_START: "true"
       SEED_DEMO: ${SEED_DEMO:-true}
       SEED_PASSWORD: ${SEED_PASSWORD:-openopord-demo}
@@ -124,6 +125,8 @@ services:
         condition: service_healthy
       collab:
         condition: service_healthy
+    environment:
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1/32}
     ports:
       - "${WEB_PORT:-8080}:8080"
     healthcheck:

@@ -77,5 +77,5 @@ CMD ["node", "--enable-source-maps", "dist/main.js"]
 FROM ${NGINX_IMAGE} AS web
 COPY docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
-ENV SERVER_UPSTREAM=server:3000 COLLAB_UPSTREAM=collab:3001
+ENV SERVER_UPSTREAM=server:3000 COLLAB_UPSTREAM=collab:3001 TRUSTED_PROXY=127.0.0.1/32
 EXPOSE 8080

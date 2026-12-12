@@ -46,4 +46,22 @@ describe('loadConfig', () => {
     });
     expect(() => loadConfig({ ...base, PORT: 'eighty' })).toThrow(/PORT/);
   });
+
+  it('trusts only the proxies it is told about for the client address', () => {
+    const trust = (TRUST_PROXY?: string) => loadConfig({ ...base, TRUST_PROXY }).trustProxy;
+    expect(trust()).toBe(false);
+    expect(trust('false')).toBe(false);
+    // The proxies' addresses: each address that connects from one of these may name the client in X-Forwarded-For.
+    expect(trust('loopback, uniquelocal')).toBe('loopback,uniquelocal');
+    expect(trust('10.0.0.0/8,172.16.0.0/12, 192.168.1.10,fd00::/8')).toBe(
+      '10.0.0.0/8,172.16.0.0/12,192.168.1.10,fd00::/8',
+    );
+    // Every proxy: only safe when nothing but your own proxy can reach the server.
+    expect(trust('true')).toBe(true);
+    // Fastify ignores hop counts (it trusts nothing), so they are refused rather than silently doing nothing.
+    expect(() => trust('1')).toThrow(/TRUST_PROXY/);
+    expect(() => trust('yes please')).toThrow(/TRUST_PROXY/);
+    expect(() => trust('10.0.0.0/99')).toThrow(/TRUST_PROXY/);
+    expect(() => trust('10.0.0.0/8,')).toThrow(/TRUST_PROXY/);
+  });
 });

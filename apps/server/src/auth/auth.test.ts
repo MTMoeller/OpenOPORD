@@ -154,6 +154,32 @@ describe('request protections', () => {
     }
   });
 
+  it('counts sign-in attempts per client behind a proxy, whatever the client puts in X-Forwarded-For', async () => {
+    // As in Docker Compose: the web container connects from the private network and is the proxy the server trusts.
+    const limited = await createTestServer({ config: { loginRateLimit: 3, trustProxy: 'loopback,uniquelocal' } });
+    try {
+      const attempt = (forwardedFor: string, remoteAddress = '172.18.0.5') =>
+        limited.app.inject({
+          method: 'POST',
+          url: '/api/auth/login',
+          payload: { email: 'x@example.org', password: 'nope' },
+          headers: { 'x-forwarded-for': forwardedFor },
+          remoteAddress,
+        });
+      // Entries the client wrote come before the address the proxy saw; they do not make a new client.
+      for (let i = 0; i < 3; i++) expect((await attempt(`198.51.100.${i}, 203.0.113.7`)).statusCode).toBe(401);
+      expect((await attempt('198.51.100.99, 203.0.113.7')).statusCode).toBe(429);
+      expect((await attempt('203.0.113.7')).statusCode).toBe(429);
+      // Someone else behind the same proxy still gets in.
+      expect((await attempt('203.0.113.8')).statusCode).toBe(401);
+      // A client that reaches the server directly cannot name another address at all.
+      for (let i = 0; i < 3; i++) expect((await attempt(`198.51.100.${i}`, '203.0.113.50')).statusCode).toBe(401);
+      expect((await attempt('198.51.100.200', '203.0.113.50')).statusCode).toBe(429);
+    } finally {
+      await limited.close();
+    }
+  });
+
   it('shows the system marking before sign-in', async () => {
     const res = await api(t.app).get('/api/config');
     expect(res.json()).toMatchObject({ systemMarking: { id: 'U', label: 'UNCLASSIFIED' }, oidc: null });

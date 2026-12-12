@@ -1,5 +1,5 @@
-# Serves the web app and proxies the API and the collaboration WebSocket. ${SERVER_UPSTREAM} and ${COLLAB_UPSTREAM}
-# are filled in from the environment when the container starts.
+# Serves the web app and proxies the API and the collaboration WebSocket. ${SERVER_UPSTREAM}, ${COLLAB_UPSTREAM} and
+# ${TRUSTED_PROXY} are filled in from the environment when the container starts.
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
@@ -12,6 +12,13 @@ server {
     server_tokens off;
     client_max_body_size 25m;
 
+    # The client address, for the API's sign-in rate limit and logs. nginx passes on the address it sees and drops
+    # any X-Forwarded-For the client sent, so nobody can choose their own. Behind another reverse proxy (for TLS),
+    # set TRUSTED_PROXY to that proxy's address or range: nginx then reads the client address from its header.
+    set_real_ip_from ${TRUSTED_PROXY};
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "same-origin" always;
     add_header X-Frame-Options "DENY" always;
@@ -21,7 +28,7 @@ server {
     location /api/ {
         proxy_pass http://${SERVER_UPSTREAM};
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 180s;
     }
@@ -32,7 +39,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;
     }

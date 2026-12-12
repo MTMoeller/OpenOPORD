@@ -60,7 +60,8 @@ To stop it, press Ctrl+C or run `docker compose down`. Data stays in the `db-dat
 3. On the first start without the demo, the server log prints a one-time link to create the first admin account:
    `docker compose logs server`. It is valid for 7 days.
 4. Put HTTPS in front of port 8080 (a reverse proxy or load balancer). Session cookies become secure when `PUBLIC_URL`
-   starts with `https://`.
+   starts with `https://`. Set `TRUSTED_PROXY` to that proxy's address or range, so the sign-in rate limit counts
+   each person rather than the proxy; have the proxy send `X-Forwarded-For`.
 
 Other settings, all optional, are described in [.env.example](.env.example): sign-in with OpenID Connect (`OIDC_*`),
 session length and the sign-in rate limit.
