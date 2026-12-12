@@ -1,0 +1,17 @@
+# Keep the build context small and free of local state.
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+.git
+.github
+.claude
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+blob-report
+data
+docs
+*.log

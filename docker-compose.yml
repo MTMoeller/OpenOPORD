@@ -1,0 +1,132 @@
+# OpenOPORD on one host: web app (nginx), API server, collaboration server and Postgres with pgvector.
+#   docker compose up --build        then open http://localhost:8080
+# Settings come from .env (copy .env.example). On first start the demo organization is loaded (SEED_DEMO); set
+# SEED_DEMO=false before the first start of a real installation.
+name: openopord
+
+x-database-url: &database-url postgres://${POSTGRES_USER:-openopord}:${POSTGRES_PASSWORD:-openopord}@db:5432/${POSTGRES_DB:-openopord}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-openopord}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openopord}
+      POSTGRES_DB: ${POSTGRES_DB:-openopord}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # First start only: create the random secret the API and collaboration servers share (kept in the secrets volume).
+  init-secrets:
+    image: pgvector/pgvector:pg16
+    user: "0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        f=/secrets/collab_secret
+        if [ ! -s "$$f" ]; then head -c 48 /dev/urandom | base64 | tr -d '\n/+=' > "$$f"; fi
+        chown 10001:10001 "$$f"
+        chmod 600 "$$f"
+    volumes:
+      - secrets:/secrets
+    restart: "no"
+
+  server:
+    build:
+      context: .
+      target: server
+    image: openopord/server:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      init-secrets:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: *database-url
+      COLLAB_SECRET: ${COLLAB_SECRET:-}
+      COLLAB_SECRET_FILE: /secrets/collab_secret
+      COLLAB_INTERNAL_URL: http://collab:3001
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      TRUST_PROXY: "true"
+      MIGRATE_ON_START: "true"
+      SEED_DEMO: ${SEED_DEMO:-true}
+      SEED_PASSWORD: ${SEED_PASSWORD:-openopord-demo}
+      ORG_NAME: ${ORG_NAME:-My organization}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_AUTO_PROVISION: ${OIDC_AUTO_PROVISION:-}
+      OIDC_LABEL: ${OIDC_LABEL:-}
+    volumes:
+      - secrets:/secrets:ro
+    # Chromium (PDF export) needs more shared memory than Docker's 64 MB default.
+    shm_size: 256m
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  collab:
+    build:
+      context: .
+      target: collab
+    image: openopord/collab:local
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: *database-url
+      COLLAB_SECRET: ${COLLAB_SECRET:-}
+      COLLAB_SECRET_FILE: /secrets/collab_secret
+    volumes:
+      - secrets:/secrets:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build:
+      context: .
+      target: web
+    image: openopord/web:local
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+      collab:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+
+volumes:
+  db-data:
+  secrets:
