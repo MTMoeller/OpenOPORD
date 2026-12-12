@@ -1,0 +1,15 @@
+{
+  "name": "@openopord/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "reset-db": "tsx support/reset-db.ts"
+  },
+  "devDependencies": {
+    "@openopord/db": "workspace:*",
+    "tsx": "4.23.15"
+  }
+}
