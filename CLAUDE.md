@@ -57,4 +57,9 @@ Open-source, self-hosted operational planning workspace. Staffs plan operations 
 - `position: sticky` stops working inside an ancestor with `overflow: hidden` (this broke the editor toolbar).
 - Icon-only buttons: use an `aria-hidden` SVG and an `aria-label`. Text glyphs such as "1≡" fail axe's label-content-name-mismatch even when hidden.
 - The E2E web server runs Vite with `--bypass-lock`, because Vite 8 refuses a second dev server in the same project.
+- The E2E tests share one database and run in file order, so later tests see earlier changes (one renames the main
+  effort Task to "Seize and hold OBJ BLUE"). Write locators that hold either way, and run new tests alone and in the
+  full suite.
+- `TRUST_PROXY` takes proxy addresses (`loopback,uniquelocal`, CIDR ranges), never a hop count: Fastify 5 ignores hop
+  counts and trusts nothing. nginx replaces `X-Forwarded-For`; `TRUSTED_PROXY` (web container) names an outer proxy.
 - Scratch Playwright scripts outside the repo: CommonJS (`.cjs`) with `require('playwright')`; `AxeBuilder` needs a page from `browser.newContext()`.

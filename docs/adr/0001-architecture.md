@@ -48,10 +48,13 @@ flowchart LR
      checks the action against the role matrix in `packages/domain/src/roles.ts`.
   2. Collaboration: the browser asks the server for a collaboration token (HMAC-signed, 5 minutes, bound to user and
      plan). The collab server verifies it and re-reads the role from Postgres. Observers connect read-only. Partners
-     are refused; they read a filtered, releasable-only REST view. Every Yjs update from a writing role is decoded in
-     the `beforeSync` hook (live updates and sync step 2) and checked by `checkUpdate` in
+     are refused; they read a filtered, releasable-only REST view. Every Yjs update from every writing role is decoded
+     in the `beforeSync` hook (live updates and sync step 2) and checked by `checkUpdate` in
      `packages/domain/src/updatePolicy.ts`. For every writing role, a marking it sets on a Card or a paragraph must be
-     a marking the organization has, at or below the highest allowed marking. Contributors and section leads are also
+     a single marking the organization has, at or below the highest allowed marking; before refusing one, the server
+     re-reads the settings, so a marking an admin has just allowed works at once. Comments keep their authors for
+     every role: a message can be added only as yourself and never edited or deleted, a thread cannot be replaced, and
+     a resolution names the person who resolved it. Contributors and section leads are also
      held to the write policy: a contributor may write comment threads, documents and process steps assigned to them,
      and the status of Tasks assigned to them; a section lead may also create Cards and edit Cards and documents owned
      by their staff section. An update that cannot be traced to a location is refused. A forbidden update closes the
@@ -60,11 +63,16 @@ flowchart LR
   3. AI gateway (phase 4): the same role and marking checks before any retrieval or tool call.
 - **Markings**: the organization's settings hold a ranked marking list, releasability groups, the system marking and
   the highest allowed marking (the ceiling).
-  - Cards and order paragraphs carry a marking; `highestMarking` in `packages/domain` rolls them up.
+  - Cards and order paragraphs carry a marking and releasability groups; `highestMarking` in `packages/domain` rolls
+    up the markings. A Card shown in a document counts with the Cards its lines name by title.
   - Unknown markings roll up as the highest known marking (fail safe).
   - The system marking is the floor of every banner: a screen shows the higher of the system marking and the highest
-    marking of the content on it (`screenMarking`). Each export carries the rolled-up marking of its contents in the
-    header and footer of every page.
+    marking of the content on it (`screenMarking`). Each export carries the rolled-up marking of its contents, never
+    below the system marking, in the header and footer of every page. Comparing two versions raises the screen to the
+    highest marking in either version.
+  - A product is released to a group only when every portion in it (each paragraph and each Card it shows) is
+    (`commonReleasability`); its banner then names the group, for example "CUI//REL TO COALITION". Portion marks
+    carry releasability too: "(U//REL TO COALITION)".
   - The ceiling is the highest marking content may carry; by default it is the highest configured marking. The system
     marking cannot exceed it (`validateMarkingSettings`). The UI offers only markings up to the ceiling. The collab
     server refuses an update that sets a higher or unknown marking, and the API refuses to restore a version that
@@ -97,6 +105,11 @@ flowchart LR
 - Rejected: Better Auth (large surface, its own schema and default password hashing), Lucia (deprecated as a library
   in 2025), Auth.js (Next.js-centric).
 - Org admins manage the organization but get no plan content unless they also hold a unit role (least privilege).
+- A grant counts only in the organization of the person who holds it. An invite adds its role to an existing account
+  only when it is for that account's organization and, if it names an email address, for that address; the invite
+  page and OIDC sign-in apply the same check.
+- Partners get a reduced plan record (id, unit, title, type, status, pack and time zone; no times, area of operations
+  or related plans) and see only the units that hold their plans.
 
 ## Deployment
 
@@ -117,6 +130,11 @@ flowchart LR
   creates the first admin account.
 - Builds behind a TLS-inspecting proxy pass its CA certificate as a build secret (`docker/compose.build-ca.yml`); the
   images never keep it.
+- Client addresses (for the sign-in rate limit and logs): nginx replaces `X-Forwarded-For` with the address it sees,
+  so a client cannot choose its own, and the API server trusts that header only from proxies on the private network
+  (`TRUST_PROXY=loopback,uniquelocal`). Behind another reverse proxy, `TRUSTED_PROXY` names it, and nginx reads the
+  client address from that proxy's header. `TRUST_PROXY` takes addresses, not a hop count: Fastify ignores hop
+  counts and trusts nothing, so they are refused.
 - MinIO (S3-compatible storage) is deferred until attachments exist: exports live in Postgres, so a database backup
   holds them.
 
@@ -147,8 +165,9 @@ All times are stored in UTC. Each plan has an IANA time zone; the UI and exports
 
 - A very large plan (5,000 Cards, phase 6 target) loads as one document; we will measure and, if needed, split
   attachments and history out of it.
-- Every update from a writing role costs one decode in the collab server (for the marking check, and for restricted
-  roles the write policy too), plus a read of the organization's marking settings, which is cached for 10 seconds.
-  Changing the ceiling therefore takes up to 10 seconds to reach connected sessions.
+- Every update from a writing role costs one decode in the collab server (for the marking and comment checks, and
+  for restricted roles the write policy too), plus a read of the organization's marking settings, which is cached
+  for 10 seconds. Lowering the ceiling therefore takes up to 10 seconds to reach connected sessions; raising it works
+  at once, because the server re-reads the settings before refusing a marking.
 - Readers always receive the whole plan document, so per-Card visibility below "the whole plan" exists only for partners,
   through REST.

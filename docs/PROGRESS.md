@@ -73,16 +73,51 @@ Newest entry first. Each entry: what changed, what's next, open questions.
   error view replaced the whole frame, banner included.
 - Signing out no longer makes the signed-in shell fail on its way to the sign-in page. E2E tests cover all three.
 
+**Spec review fixes.** The spec-reviewer subagent checked Phases 0–1 against the spec and reported ten gaps; all are
+fixed, each with tests written first.
+1. (High) Export banners missed the markings of Cards that a shown Card names by reference, and a product with
+   unmarked content could carry a banner below the system marking. Now both count, and exports and the document
+   badge never fall below the system marking.
+2. (High) A hand-built collaboration update could carry two values for one marking, and planners skipped decoding
+   when no marking settings were passed. Now every writer's update is decoded, and a marking must be one value.
+3. (Medium) Comparing versions showed the live plan's banner, not the higher one a compared version might hold. The
+   compare API now returns the highest marking in either version, and the History screen raises the banner to it.
+   The collaboration server also re-reads the settings before refusing a marking, so one an admin has just allowed
+   works at once.
+4. (Medium) OIDC sign-in added an invite's role to an existing account without the invite page's email and
+   organization checks, and the admin check counted grants from other organizations. Both paths now share one check,
+   and grants count only in the holder's own organization.
+5. (Medium) A long run of new content (300 pasted paragraphs) hit the update decoder's depth limit and was refused.
+   Resolution is now iterative; only real nesting is limited.
+6. (Medium) A client could vary `X-Forwarded-For` to dodge the sign-in rate limit. nginx now replaces the header,
+   the API server trusts it only from private-network proxies, and `TRUSTED_PROXY` covers a TLS proxy in front.
+7. (Medium) Missing tests: the permission matrix now covers renaming and deleting units, updating members, removing
+   roles and revoking invites; new tests cover unit moves, units in use and the last admin; a new E2E test covers a
+   comment thread (start, reply, resolve, reopen, live for two people). These tests found a server error on an empty
+   unit change, which is now refused with a message.
+8. (Low) Partners received the full plan record and the whole unit tree. They now get a reduced plan record and only
+   the units that hold their plans.
+9. (Low) Comment threads could be forged or edited through crafted updates. Comments now keep their authors for
+   every role.
+10. (Low) Order paragraphs had no releasability. They now do: the editor sets it, portion marks show it, and a
+    document or export names a group only when every paragraph and Card in it is released to that group.
+
+The E2E suite shares one database across tests, so locators in the new and changed tests now match the renamed main
+effort Task either way, and the tests pass alone and in the full run.
+
 ### Checks (2026-12-12)
 
+After the spec review fixes:
 - `pnpm typecheck`: 9 of 9 tasks pass.
-- `pnpm lint`: 205 files clean.
-- `pnpm test`: 24 files, 597 tests pass.
-- `pnpm e2e` against the development servers: 14 tests pass.
+- `pnpm lint`: 206 files clean.
+- `pnpm test`: 25 files, 680 tests pass.
+- `pnpm e2e` against the development servers: 17 tests pass.
 - Docker stack, rebuilt from this tree and started from empty volumes:
   - all four services are healthy;
-  - `E2E_BASE_URL=http://localhost:8080 pnpm e2e` passes all 14 tests;
-  - a Playwright scan of the app finds no CSP violations.
+  - `E2E_BASE_URL=http://localhost:8080 pnpm e2e` passes all 17 tests;
+  - a Playwright scan of the app finds no CSP violations;
+  - at the default limit, the 11th failed sign-in in a minute is refused even when every request forges a different
+    `X-Forwarded-For`; with `TRUSTED_PROXY` set, two clients behind that proxy are limited separately.
 
 ### What's next
 
@@ -105,4 +140,8 @@ Newest entry first. Each entry: what changed, what's next, open questions.
 - **Lowering the ceiling.** It keeps markings that content already carries. Should the admin API refuse to lower it
   while any plan holds content above the new ceiling?
 - **CI has not run yet.** It runs on pushes to `main` and on pull requests; this branch has neither yet.
+- **What partners see of a plan.** They get its title, type and status so they can find it. Should the title be
+  hidden too, for plans whose name is not releasable?
+- **Released paragraphs.** Partners see released Cards only. Should released paragraphs reach them too, for example
+  as a partner export in Phase 3?
 - **Later phases.** The `local-ai` Compose profile arrives in Phase 6 (6.2) and `pnpm eval` in Phase 4.
