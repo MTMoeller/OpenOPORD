@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1.7
 # One Dockerfile, three images, chosen with --target: server, collab and web. docker-compose.yml builds all three.
 #
-# Behind a TLS-inspecting proxy, pass its CA certificate as a build secret:
-#   docker compose build --secret id=build_ca,src=/path/to/proxy-ca.pem   (or `secrets:` in an override file)
+# Behind a TLS-inspecting proxy, pass its CA certificate as the build secret build_ca:
+#   BUILD_CA_FILE=/path/to/proxy-ca.pem docker compose -f docker-compose.yml -f docker/compose.build-ca.yml build
+#   docker buildx build --secret id=build_ca,src=/path/to/proxy-ca.pem --target server .
 # Without the secret the build uses the public CA store as usual.
 
 ARG NODE_IMAGE=node:22-bookworm-slim

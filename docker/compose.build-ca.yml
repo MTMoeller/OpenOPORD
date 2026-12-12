@@ -1,0 +1,17 @@
+# Optional: trust an extra certificate authority while the images build, for networks whose proxy inspects TLS.
+#   BUILD_CA_FILE=/path/to/ca-bundle.pem docker compose -f docker-compose.yml -f docker/compose.build-ca.yml up --build
+# The certificate is only used during the build; it is not copied into the images.
+services:
+  server:
+    build:
+      secrets: [build_ca]
+  collab:
+    build:
+      secrets: [build_ca]
+  web:
+    build:
+      secrets: [build_ca]
+
+secrets:
+  build_ca:
+    file: ${BUILD_CA_FILE:?Set BUILD_CA_FILE to the certificate bundle to trust during the build}

@@ -1,0 +1,108 @@
+# Typecheck, lint and unit tests; end-to-end tests against the development servers; and the same end-to-end tests
+# against the Docker Compose stack built from this commit.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  PNPM_VERSION: 10.28.0
+
+jobs:
+  check:
+    name: Typecheck, lint and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@${PNPM_VERSION}
+      - run: pnpm install --frozen-lockfile
+      # The export tests render a PDF in headless Chromium.
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: openopord
+          POSTGRES_PASSWORD: openopord
+          POSTGRES_DB: openopord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openopord -d openopord"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The suite drops and recreates this database, so the user needs CREATEDB (the service's user is a superuser).
+      E2E_DATABASE_URL: postgres://openopord:openopord@localhost:5432/openopord_e2e
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@${PNPM_VERSION}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-report-dev
+          path: playwright-report
+          retention-days: 7
+
+  docker:
+    name: Docker Compose stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # The suite signs in many times; the default limit is meant for real use.
+      LOGIN_RATE_LIMIT: "1000"
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose build
+      - run: docker compose up --detach --wait
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@${PNPM_VERSION}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+        env:
+          E2E_BASE_URL: http://localhost:8080
+      - if: failure()
+        run: docker compose logs --no-color > compose.log
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: docker-stack
+          path: |
+            compose.log
+            playwright-report
+          retention-days: 7
+      - if: always()
+        run: docker compose down --volumes
