@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { expectAccessible, newPerson, openPlan, waitLive } from './support/helpers';
+import { expectAccessible, expectBanners, newPerson, openPlan, waitLive } from './support/helpers';
 
 async function openOrder(page: Page): Promise<void> {
   const planId = await openPlan(page);
@@ -11,6 +11,8 @@ async function openOrder(page: Page): Promise<void> {
 }
 
 const editorOf = (page: Page) => page.getByRole('textbox', { name: 'Operation order text' });
+/** The main-effort Task on the Cards screen, before or after the test that renames it; not the Phase Card. */
+const TASK_SEIZE = /^\(\w+\) Seize (and hold )?OBJ BLUE/;
 
 test('two people see each other’s order edits within a second', async ({ browser }) => {
   const planner = await newPerson(browser, 'planner');
@@ -70,6 +72,82 @@ test('editing a Task updates every place the order shows it', async ({ browser }
   await commander.context().close();
 });
 
+test('a comment thread on the order: start it, reply and resolve it, live for everyone', async ({ browser }) => {
+  const planner = await newPerson(browser, 'planner');
+  const contributor = await newPerson(browser, 'contributor');
+  await openOrder(planner);
+  await openOrder(contributor);
+
+  // The planner selects a paragraph of the order (a triple click) and comments on it.
+  await editorOf(planner).getByText('The Saltwash River valley').click({ clickCount: 3 });
+  await planner.getByRole('button', { name: 'Comment', exact: true }).click();
+  const dialog = planner.getByRole('dialog', { name: 'Comment on the selected text' });
+  await dialog.getByLabel('Comment').fill('Check the crossing sites, @Jamie Patel. Thread 1357.');
+  await dialog.getByRole('button', { name: 'Comment' }).click();
+  await expect(dialog).toBeHidden();
+
+  const threadOn = (page: Page) => page.getByRole('article').filter({ hasText: 'Thread 1357.' });
+  await expect(threadOn(planner)).toContainText('Casey Morgan');
+  await expect(threadOn(planner).getByRole('button', { name: /The Saltwash River valley/ })).toBeVisible();
+
+  // The contributor sees it without reloading, and replies.
+  await expect(threadOn(contributor)).toBeVisible({ timeout: 2000 });
+  await threadOn(contributor).getByRole('textbox', { name: 'Reply' }).fill('Two sites checked. Reply 2468.');
+  await threadOn(contributor).getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(threadOn(planner)).toContainText('Reply 2468.', { timeout: 2000 });
+  await expect(threadOn(planner)).toContainText('Jamie Patel');
+
+  // The planner resolves it: it leaves the open list for both people, and shows again under "Show resolved".
+  await threadOn(planner).getByRole('button', { name: 'Resolve' }).click();
+  await expect(threadOn(planner)).toBeHidden();
+  await expect(threadOn(contributor)).toBeHidden({ timeout: 2000 });
+  await contributor.getByLabel('Show resolved').check();
+  await expect(threadOn(contributor).getByText('Resolved', { exact: true })).toBeVisible();
+  await expect(threadOn(contributor).getByRole('textbox', { name: 'Reply' })).toHaveCount(0);
+  await expectAccessible(contributor);
+
+  // Reopening brings it back for the planner.
+  await threadOn(contributor).getByRole('button', { name: 'Reopen' }).click();
+  await expect(threadOn(planner)).toBeVisible({ timeout: 2000 });
+  await planner.context().close();
+  await contributor.context().close();
+});
+
+test('a paragraph is released to a partner group, and its portion mark says so for everyone', async ({ browser }) => {
+  const planner = await newPerson(browser, 'planner');
+  const commander = await newPerson(browser, 'commander');
+  await openOrder(planner);
+  await openOrder(commander);
+  const situation = (page: Page) =>
+    editorOf(page)
+      .locator('[data-order-heading]')
+      .filter({ hasText: /^Situation$/ });
+  await expect(situation(planner)).toHaveAttribute('data-portion', '(U)');
+
+  await situation(planner).click();
+  const toolbar = planner.getByRole('toolbar', { name: 'Formatting' });
+  await toolbar.getByRole('button', { name: 'Not releasable' }).click();
+  const dialog = planner.getByRole('dialog', { name: 'Releasability' });
+  await dialog.getByLabel('REL TO COALITION').check();
+  await expectAccessible(planner);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(situation(planner)).toHaveAttribute('data-portion', '(U//REL TO COALITION)');
+  await expect(situation(commander)).toHaveAttribute('data-portion', '(U//REL TO COALITION)', { timeout: 2000 });
+  await expect(toolbar.getByRole('button', { name: 'REL TO COALITION' })).toBeVisible();
+  // The rest of the order is not released, so the order as a whole is not.
+  await expect(planner.getByText('Document marking:').locator('..')).toHaveText('Document marking: CUI');
+
+  // Taking the release back restores the mark.
+  await toolbar.getByRole('button', { name: 'REL TO COALITION' }).click();
+  await dialog.getByLabel('REL TO COALITION').uncheck();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(situation(commander)).toHaveAttribute('data-portion', '(U)', { timeout: 2000 });
+  await planner.context().close();
+  await commander.context().close();
+});
+
 test('the Cards screen filters by type, marks a Card and shows where it is used', async ({ browser }) => {
   const planner = await newPerson(browser, 'planner');
   const planId = await openPlan(planner);
@@ -84,7 +162,7 @@ test('the Cards screen filters by type, marks a Card and shows where it is used'
   const list = planner.getByRole('list', { name: 'Cards' });
   await expect(list.getByRole('listitem')).toHaveCount(count);
 
-  await list.getByRole('button', { name: /Seize OBJ BLUE/ }).click();
+  await list.getByRole('button', { name: TASK_SEIZE }).click();
   const details = planner.getByRole('region', { name: 'Card details' });
   const panel = details.locator('[data-card-panel]');
   // The usage panel names the order that embeds the Card.
@@ -169,4 +247,57 @@ test('the commander issues the order and downloads the PDF and Word files', asyn
   await commander.getByRole('link', { name: 'History', exact: true }).click();
   await expect(commander.getByText('Issued order').first()).toBeVisible();
   await commander.context().close();
+});
+
+test('comparing with an older version raises the banner to what that version holds', async ({ browser }) => {
+  // An administrator adds a marking above anything in the plan; one version uses it, the live plan no longer does.
+  type Markings = { markings: { id: string; label: string; abbrev: string; rank: number }[] };
+  const admin = await newPerson(browser, 'admin');
+  const org = (await (await admin.request.get('/api/admin/org')).json()) as { settings: { markings: Markings } };
+  const original = org.settings.markings;
+  const restricted = { ...original.markings[0], id: 'R', label: 'RESTRICTED', abbrev: 'R', rank: 9 };
+  const setMarkings = (markings: Markings) => admin.request.patch('/api/admin/org', { data: { markings } });
+  expect((await setMarkings({ ...original, markings: [...original.markings, restricted] })).ok()).toBe(true);
+  const planner = await newPerson(browser, 'planner');
+  try {
+    const planId = await openPlan(planner);
+    const openCard = async () => {
+      await planner.goto(`/plans/${planId}/cards`);
+      await waitLive(planner);
+      await planner.getByRole('list', { name: 'Cards' }).getByRole('button', { name: TASK_SEIZE }).click();
+      return planner.getByRole('region', { name: 'Card details' }).locator('[data-card-panel]').getByLabel('Marking');
+    };
+    const marking = await openCard();
+    const before = await marking.inputValue();
+    await marking.selectOption('R');
+    await expectBanners(planner, 'RESTRICTED');
+
+    await planner.getByRole('link', { name: 'History', exact: true }).click();
+    await planner.getByRole('button', { name: 'Save a version' }).click();
+    const dialog = planner.getByRole('dialog', { name: 'Save a version' });
+    await dialog.getByLabel('Label (optional)').fill('With RESTRICTED');
+    await dialog.getByRole('button', { name: 'Save version' }).click();
+    await expect(dialog).toBeHidden();
+
+    await (await openCard()).selectOption(before);
+    await expectBanners(planner, 'CUI');
+    await planner.getByRole('link', { name: 'History', exact: true }).click();
+    await expectBanners(planner, 'CUI');
+    await planner
+      .getByRole('listitem')
+      .filter({ hasText: 'With RESTRICTED' })
+      .getByRole('button', { name: /Compare with now/ })
+      .click();
+    await expect(
+      planner
+        .getByRole('region', { name: 'Compare' })
+        .getByText(/Seize (and hold )?OBJ BLUE/)
+        .first(),
+    ).toBeVisible();
+    await expectBanners(planner, 'RESTRICTED');
+  } finally {
+    await setMarkings(original);
+    await planner.context().close();
+    await admin.context().close();
+  }
 });
