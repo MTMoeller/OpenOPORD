@@ -142,10 +142,14 @@ interface Client {
 }
 
 /** Connects as a user and resolves when synced, or rejects when authentication fails. */
-async function connect(key: string, options: { token?: string; name?: string } = {}): Promise<Client> {
+async function connect(key: string, options: { token?: string; name?: string; url?: string } = {}): Promise<Client> {
   const token = options.token ?? (await signCollabToken({ uid: ids[key] as string, pid: planId }, SECRET));
   const doc = new Y.Doc();
-  const socket = new HocuspocusProviderWebsocket({ url, WebSocketPolyfill: WebSocket, maxAttempts: 1 });
+  const socket = new HocuspocusProviderWebsocket({
+    url: options.url ?? url,
+    WebSocketPolyfill: WebSocket,
+    maxAttempts: 1,
+  });
   let onClosed: (reason: string) => void = () => {};
   const closed = new Promise<string>((resolve) => {
     onClosed = resolve;
@@ -324,6 +328,38 @@ describe('marking ceiling', () => {
       lead.destroy();
     } finally {
       await setCeiling(null);
+    }
+  });
+
+  it('lets a marking an administrator has just allowed through at once, despite the settings cache', async () => {
+    const cached = createCollabServer({
+      db: testDb.db,
+      secret: SECRET,
+      port: 0,
+      host: '127.0.0.1',
+      revalidateEvery: 0,
+      settingsTtl: 60_000,
+      log: () => {},
+    });
+    await cached.listen();
+    const cachedUrl = `ws://127.0.0.1:${cached.address.port}`;
+    await setCeiling('U');
+    try {
+      const p = await connect('planner', { url: cachedUrl });
+      const lead = await connect('lead', { url: cachedUrl });
+      // An allowed edit reads the settings (ceiling UNCLASSIFIED) into the cache.
+      updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
+      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
+      await setCeiling(null);
+      updateCard(p.doc, leadCard, { marking: 'CUI' }, { userId: ids.planner as string });
+      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'CUI')).toBe(true);
+      updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
+      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
+      p.destroy();
+      lead.destroy();
+    } finally {
+      await setCeiling(null);
+      await cached.destroy();
     }
   });
 

@@ -1,13 +1,14 @@
 /**
  * Write policy for live edits (ADR-0001). The collaboration server calls `checkUpdate` for every Yjs update a person
  * sends before applying it. The update is decoded without applying it; each inserted or deleted item is traced to its
- * place in the plan document (which Card, document, step or thread). Every marking it sets must be allowed by the
- * organization's marking settings; section leads' and contributors' changes are also checked against what their role
- * may change. Anything that cannot be traced is denied.
+ * place in the plan document (which Card, document, step or thread). For every writing role, each marking it sets
+ * must be allowed by the organization's marking settings, and comments keep their authors. Section leads' and
+ * contributors' changes are also checked against what their role may change. Anything that cannot be traced is
+ * denied.
  */
 import * as Y from 'yjs';
 import { ceilingMarking, isAllowedMarking, type MarkingSettings } from './markings';
-import { cardsMap, documentIdFromFragment, documentsMap, processMap, ROOTS } from './planDoc';
+import { cardsMap, documentIdFromFragment, documentsMap, processMap, ROOTS, threadsMap } from './planDoc';
 import type { PlanRole } from './roles';
 
 export interface ChangeLocation {
@@ -16,8 +17,12 @@ export interface ChangeLocation {
   /** Map keys from the root down to the changed item; "#" for a position in an array or XML node. */
   path: string[];
   kind: 'insert' | 'delete';
-  /** For an inserted map entry or element attribute: the plain value it sets (strings, numbers, null). */
-  value?: unknown;
+  /**
+   * For an insert, what the item holds: its plain values (Y.Map#set and setAttribute write exactly one, an array push
+   * one per element), "deleted" for content Yjs already collected, or "opaque" for anything else (JSON or text content,
+   * a nested type). A map entry or attribute reads as the last of its values, so one with several is suspect.
+   */
+  values?: readonly unknown[] | 'deleted' | 'opaque';
 }
 
 export interface UpdateDescription {
@@ -30,6 +35,7 @@ type Loc = { root: string; path: string[] };
 const NOOP = 'noop' as const;
 type Resolved = Loc | typeof NOOP | null;
 
+/** Deepest nesting traced: the plan document nests a few levels; anything deeper is refused as untraceable. */
 const MAX_DEPTH = 256;
 
 export function describeUpdate(doc: Y.Doc, update: Uint8Array): UpdateDescription {
@@ -79,30 +85,74 @@ export function describeUpdate(doc: Y.Doc, update: Uint8Array): UpdateDescriptio
     return null;
   };
 
-  const resolveId = (id: Y.ID, depth: number): Resolved => {
-    const fromUpdate = findDecoded(id);
-    if (fromUpdate) return locDecoded(fromUpdate, depth + 1);
+  const locIntegratedId = (id: Y.ID): Resolved => {
     const integrated = findIntegrated(id);
     if (!integrated) return null;
     if (integrated instanceof Y.GC) return NOOP; // relative to collected content: Yjs drops it as well
     return locIntegrated(integrated);
   };
 
-  const locDecoded = (item: Y.Item, depth: number): Resolved => {
-    if (depth > MAX_DEPTH) return null;
-    const parent = item.parent as unknown;
-    if (parent === null || parent === undefined) {
-      // Parent info is omitted when the item has a neighbor: it shares the neighbor's parent and key.
-      const neighbor = item.origin ?? item.rightOrigin;
-      return neighbor ? resolveId(neighbor, depth) : null;
+  // Locations of the update's own items. Within one update, items form long chains (each new paragraph's position
+  // refers to the one before it), so they are resolved in a loop and remembered, never by recursion.
+  const memo = new Map<Y.Item, Resolved>();
+  const locDecoded = (start: Y.Item): Resolved => {
+    const known = memo.get(start);
+    if (known !== undefined) return known;
+    // Walk towards something already located, noting for each item whether it shares the next item's place
+    // ("same": its parent info was omitted because it has a neighbor) or sits inside it ("child").
+    const chain: { item: Y.Item; step: 'same' | 'child' }[] = [];
+    const seen = new Set<Y.Item>();
+    let current = start;
+    let loc: Resolved;
+    for (;;) {
+      const cached = memo.get(current);
+      if (cached !== undefined) {
+        loc = cached;
+        break;
+      }
+      if (seen.has(current)) {
+        loc = null; // a cycle, which only a hand-built update can contain
+        break;
+      }
+      seen.add(current);
+      const parent = current.parent as unknown;
+      let next: Y.ID | null;
+      if (parent === null || parent === undefined) {
+        // An item with a neighbor shares the neighbor's parent and key. Map entries and attributes that replace an
+        // earlier value refer to that value, so their key comes from it too.
+        next = current.origin ?? current.rightOrigin;
+        chain.push({ item: current, step: 'same' });
+        if (!next) {
+          loc = null;
+          break;
+        }
+      } else if (typeof parent === 'string') {
+        loc = { root: parent, path: [current.parentSub ?? '#'] };
+        memo.set(current, loc);
+        break;
+      } else if (parent instanceof Y.ID) {
+        next = parent;
+        chain.push({ item: current, step: 'child' });
+      } else {
+        loc = null;
+        memo.set(current, loc);
+        break;
+      }
+      const fromUpdate = findDecoded(next);
+      if (!fromUpdate) {
+        loc = locIntegratedId(next);
+        break;
+      }
+      current = fromUpdate;
     }
-    if (typeof parent === 'string') return { root: parent, path: [item.parentSub ?? '#'] };
-    if (parent instanceof Y.ID) {
-      const holder = resolveId(parent, depth);
-      if (holder === null || holder === NOOP) return holder;
-      return { root: holder.root, path: [...holder.path, item.parentSub ?? '#'] };
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const { item, step } = chain[i] as { item: Y.Item; step: 'same' | 'child' };
+      if (step === 'child' && loc !== null && loc !== NOOP) {
+        loc = loc.path.length >= MAX_DEPTH ? null : { root: loc.root, path: [...loc.path, item.parentSub ?? '#'] };
+      }
+      memo.set(item, loc);
     }
-    return null;
+    return loc;
   };
 
   const changes: ChangeLocation[] = [];
@@ -113,17 +163,21 @@ export function describeUpdate(doc: Y.Doc, update: Uint8Array): UpdateDescriptio
       unattributed++;
       return;
     }
-    const change: ChangeLocation = { root: loc.root, path: loc.path, kind };
-    // A map entry or attribute holds one plain value (ContentAny). An item that replaces an earlier value of the same
-    // key carries no key of its own; its location, and so the key, comes from the item it replaces.
-    if (item && loc.path[loc.path.length - 1] !== '#' && item.content instanceof Y.ContentAny) {
-      change.value = item.content.getContent()[0];
+    const change: ChangeLocation = { root: loc.root, path: [...loc.path], kind };
+    if (item) {
+      const { content } = item;
+      change.values =
+        content instanceof Y.ContentAny
+          ? content.getContent()
+          : content instanceof Y.ContentDeleted
+            ? 'deleted'
+            : 'opaque';
     }
     changes.push(change);
   };
 
   for (const list of decoded.values()) {
-    for (const item of list) record(locDecoded(item, 0), 'insert', item);
+    for (const item of list) record(locDecoded(item), 'insert', item);
   }
 
   for (const [client, deletes] of ds.clients) {
@@ -134,7 +188,7 @@ export function describeUpdate(doc: Y.Doc, update: Uint8Array): UpdateDescriptio
         const id = Y.createID(client, clock);
         const fromUpdate = findDecoded(id);
         if (fromUpdate) {
-          record(locDecoded(fromUpdate, 0), 'delete');
+          record(locDecoded(fromUpdate), 'delete');
           clock = fromUpdate.id.clock + fromUpdate.length;
           continue;
         }
@@ -168,7 +222,7 @@ function checkChange(doc: Y.Doc, change: ChangeLocation, ctx: WriteContext): str
   const { root, path } = change;
   const key = path[0];
 
-  if (root === ROOTS.threads) return null;
+  if (root === ROOTS.threads) return null; // checked for every role by checkThreadChange
 
   if (root === ROOTS.cards) {
     if (!key || key === '#') return 'Unexpected change to the Card list.';
@@ -225,12 +279,17 @@ function checkChange(doc: Y.Doc, change: ChangeLocation, ctx: WriteContext): str
 
 /**
  * Every marking an update sets (a Card's marking, the portion marking of an order heading or paragraph) must be a
- * configured marking at or below the highest allowed marking. Clearing a marking is always allowed.
+ * single configured marking at or below the highest allowed marking. Clearing a marking is always allowed.
  */
 export function checkMarkings(changes: readonly ChangeLocation[], settings: MarkingSettings): PolicyDecision {
   for (const change of changes) {
     if (change.kind !== 'insert' || change.path[change.path.length - 1] !== 'marking') continue;
-    const { value } = change;
+    const { values } = change;
+    if (values === 'deleted') continue;
+    if (!Array.isArray(values) || values.length !== 1) {
+      return { allowed: false, reason: 'A marking must be a single value.' };
+    }
+    const value: unknown = values[0];
     if (value === undefined || value === null || value === '') continue;
     if (typeof value === 'string' && isAllowedMarking(settings, value)) continue;
     return {
@@ -241,9 +300,48 @@ export function checkMarkings(changes: readonly ChangeLocation[], settings: Mark
   return { allowed: true };
 }
 
+const isOwn = (change: ChangeLocation, userId: string) =>
+  Array.isArray(change.values) && change.values.length === 1 && change.values[0] === userId;
+
 /**
- * Checks one update before it is applied. With `markings`, every role's update is decoded and its markings checked;
- * without, planners' and commanders' updates are not decoded.
+ * Comment threads keep who wrote what, for every role: anyone who can write may start a thread, reply, resolve or
+ * reopen one, as themselves. Comments and threads are never changed or deleted afterwards.
+ */
+export function checkThreadChange(doc: Y.Doc, change: ChangeLocation, userId: string): string | null {
+  const [threadId, key, position, ...rest] = change.path;
+  if (!threadId || threadId === '#') return 'Unexpected change to the comment threads.';
+  const existing = threadsMap(doc).get(threadId) instanceof Y.Map;
+  if (key === undefined) {
+    return change.kind === 'insert' && !existing ? null : 'Comment threads cannot be replaced or deleted.';
+  }
+  switch (key) {
+    case 'messages': {
+      if (position === undefined) return existing ? 'Comments cannot be replaced or deleted.' : null;
+      if (position !== '#' || rest.length > 0) return 'Unexpected change to a comment.';
+      if (change.kind === 'delete') return 'Comments cannot be changed or deleted.';
+      const { values } = change;
+      if (values === 'deleted') return null;
+      const own =
+        Array.isArray(values) &&
+        values.every((m) => typeof m === 'object' && m !== null && (m as { authorId?: unknown }).authorId === userId);
+      return own ? null : 'You can add comments only as yourself.';
+    }
+    case 'resolved':
+      return rest.length === 0 && position === undefined ? null : 'Unexpected change to a comment thread.';
+    case 'resolvedBy':
+      return change.kind === 'delete' || isOwn(change, userId) ? null : 'You can resolve threads only as yourself.';
+    case 'createdBy':
+      if (existing) return 'Comment threads cannot be changed.';
+      return change.kind === 'insert' && isOwn(change, userId) ? null : 'You can start threads only as yourself.';
+    default:
+      return existing ? 'Comment threads cannot be changed.' : null;
+  }
+}
+
+/**
+ * Checks one update before it is applied: every writing role's update is decoded, its markings checked against
+ * `markings` (when given) and its comments against the author; contributors and section leads are also held to the
+ * write policy for their role.
  */
 export function checkUpdate(
   doc: Y.Doc,
@@ -255,12 +353,16 @@ export function checkUpdate(
   if (!fullRole && ctx.role !== 'section_lead' && ctx.role !== 'contributor') {
     return { allowed: false, reason: 'Your role is read-only for this plan.' };
   }
-  if (fullRole && !markings) return { allowed: true };
   const { changes, unattributed } = describeUpdate(doc, update);
   if (unattributed > 0) return { allowed: false, reason: 'Part of the update could not be checked.' };
   if (markings) {
     const decision = checkMarkings(changes, markings);
     if (!decision.allowed) return decision;
+  }
+  for (const change of changes) {
+    if (change.root !== ROOTS.threads) continue;
+    const reason = checkThreadChange(doc, change, ctx.userId);
+    if (reason) return { allowed: false, reason };
   }
   if (fullRole) return { allowed: true };
   for (const change of changes) {

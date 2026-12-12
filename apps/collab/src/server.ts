@@ -198,12 +198,15 @@ export function createCollabServer(options: CollabOptions): Server & { revalidat
     };
   };
 
-  /** The organization's marking settings, cached briefly: they are read for every update from a writing role. */
+  /**
+   * The organization's marking settings, cached briefly: they are read for every update from a writing role. `maxAge`
+   * 0 reads them afresh.
+   */
   const settingsTtl = options.settingsTtl ?? 10_000;
   const markingCache = new Map<string, { at: number; markings: Promise<MarkingSettings> }>();
-  const markingsFor = (orgId: string): Promise<MarkingSettings> => {
+  const markingsFor = (orgId: string, maxAge = settingsTtl): Promise<MarkingSettings> => {
     const hit = markingCache.get(orgId);
-    if (hit && Date.now() - hit.at < settingsTtl) return hit.markings;
+    if (hit && Date.now() - hit.at < maxAge) return hit.markings;
     const markings = getOrgSettings(db, orgId).then((s) => s.markings);
     markingCache.set(orgId, { at: Date.now(), markings });
     // Don't keep a failed read: the next update tries again.
@@ -292,12 +295,11 @@ export function createCollabServer(options: CollabOptions): Server & { revalidat
       if (type !== 1 && type !== 2) return;
       const ctx = context as ConnectionContext;
       if (connection.readOnly) return;
-      const decision = checkUpdate(
-        document,
-        payload,
-        { role: ctx.role, userId: ctx.userId, staffSection: ctx.staffSection },
-        await markingsFor(ctx.orgId),
-      );
+      const writer = { role: ctx.role, userId: ctx.userId, staffSection: ctx.staffSection };
+      let decision = checkUpdate(document, payload, writer, await markingsFor(ctx.orgId));
+      // Before refusing, check against fresh settings: a marking an administrator has just allowed works at once.
+      // A lowered ceiling still takes effect within the cache time.
+      if (!decision.allowed) decision = checkUpdate(document, payload, writer, await markingsFor(ctx.orgId, 0));
       if (!decision.allowed) {
         log(`Rejected an update from ${ctx.userId} on ${document.name}: ${decision.reason}`);
         throw new PolicyError(`forbidden: ${decision.reason}`);

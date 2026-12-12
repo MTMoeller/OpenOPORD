@@ -12,6 +12,8 @@ import {
   readDocument,
   readProcess,
   setStep,
+  setThreadResolved,
+  threadsMap,
   updateCard,
   updateDocumentMeta,
 } from './planDoc';
@@ -85,7 +87,7 @@ describe('describeUpdate', () => {
     const update = clientEdit(server, (c) => text(c, 'opord').insert(4, 'new '));
     const { changes, unattributed } = describeUpdate(server, update);
     expect(unattributed).toBe(0);
-    expect(changes).toEqual([{ root: 'doc:opord', path: ['#', '#', '#'], kind: 'insert' }]);
+    expect(changes).toEqual([{ root: 'doc:opord', path: ['#', '#', '#'], kind: 'insert', values: 'opaque' }]);
   });
 
   it('traces a nested Card field', () => {
@@ -278,7 +280,7 @@ describe('checkUpdate: marking ceiling', () => {
     const server = withMarkedCard();
     const update = clientEdit(server, (c) => updateCard(c, 'marked', { marking: 'CUI' }, at));
     const change = describeUpdate(server, update).changes.find((c) => c.path.join('/') === 'marked/marking');
-    expect(change).toMatchObject({ root: 'cards', kind: 'insert', value: 'CUI' });
+    expect(change).toMatchObject({ root: 'cards', kind: 'insert', values: ['CUI'] });
   });
 
   it('denies a Card marking above the highest allowed marking, for planners too', () => {
@@ -337,7 +339,7 @@ describe('checkUpdate: marking ceiling', () => {
     expect(checkMarkings(describeUpdate(server, update).changes, ceilingU)).toEqual({ allowed: true });
   });
 
-  it('denies an update it cannot trace once markings are checked, so nothing slips past the ceiling', () => {
+  it('denies an update it cannot trace, for planners too, so nothing slips past the ceiling', () => {
     const server = seedServer();
     const stranger = new Y.Doc();
     stranger.getXmlFragment('doc:opord').insert(0, [new Y.XmlElement('paragraph')]);
@@ -347,11 +349,148 @@ describe('checkUpdate: marking ceiling', () => {
     s2.on('update', (u: Uint8Array) => updates.push(u));
     (s2.getXmlFragment('doc:opord').get(0) as Y.XmlElement).setAttribute('marking', 'CUI');
     const update = Y.mergeUpdates(updates);
-    expect(checkUpdate(server, update, planner).allowed).toBe(true);
+    expect(checkUpdate(server, update, planner).allowed).toBe(false);
     expect(checkUpdate(server, update, planner, DEFAULT_MARKING_SETTINGS)).toEqual({
       allowed: false,
       reason: 'Part of the update could not be checked.',
     });
+  });
+});
+
+/** Sets a map entry or attribute with hand-built content, as a client that bypasses Y.Map#set could. */
+function craftEntry(
+  doc: Y.Doc,
+  parent: Y.Map<unknown> | Y.XmlElement,
+  key: string,
+  content: Y.ContentAny | Y.ContentJSON,
+) {
+  doc.transact((tr) => {
+    const left = parent._map.get(key) ?? null;
+    const id = Y.createID(doc.clientID, Y.getState(doc.store, doc.clientID));
+    new Y.Item(id, left, left?.lastId ?? null, null, null, parent, key, content).integrate(tr, 0);
+  });
+}
+
+describe('checkUpdate: hand-built marking values', () => {
+  const planner: WriteContext = { role: 'planner', userId: 'u-planner', staffSection: null };
+  const ceilingU: MarkingSettings = { ...DEFAULT_MARKING_SETTINGS, ceilingId: 'U' };
+  const cardOf = (doc: Y.Doc, id: string) => doc.getMap('cards').get(id) as Y.Map<unknown>;
+
+  it('refuses an entry with several values, of which Yjs keeps the last', () => {
+    const server = seedServer();
+    const update = clientEdit(server, (c) =>
+      craftEntry(c, cardOf(c, 'fact-s2'), 'marking', new Y.ContentAny(['U', 'CUI'])),
+    );
+    // The bypass is real: applied, the Card would read as CUI.
+    const applied = new Y.Doc();
+    Y.applyUpdate(applied, Y.encodeStateAsUpdate(server));
+    Y.applyUpdate(applied, update);
+    expect(readCard(applied, 'fact-s2')?.marking).toBe('CUI');
+    expect(checkUpdate(server, update, planner, ceilingU)).toEqual({
+      allowed: false,
+      reason: 'A marking must be a single value.',
+    });
+  });
+
+  it('refuses a marking written as JSON content or on a paragraph with several values', () => {
+    const server = seedServer();
+    const json = clientEdit(server, (c) => craftEntry(c, cardOf(c, 'fact-s2'), 'marking', new Y.ContentJSON(['CUI'])));
+    const portion = clientEdit(server, (c) =>
+      craftEntry(
+        c,
+        c.getXmlFragment(fragmentName('opord')).get(0) as Y.XmlElement,
+        'marking',
+        new Y.ContentAny(['U', 'CUI']),
+      ),
+    );
+    expect(checkUpdate(server, json, planner, DEFAULT_MARKING_SETTINGS).allowed).toBe(false);
+    expect(checkUpdate(server, portion, planner, DEFAULT_MARKING_SETTINGS).allowed).toBe(false);
+  });
+});
+
+describe('checkUpdate: long runs of new content in one update', () => {
+  const planner: WriteContext = { role: 'planner', userId: 'u-planner', staffSection: null };
+  const paste = (doc: Y.Doc, documentId: string, count: number) => {
+    const paragraphs = Array.from({ length: count }, (_, i) => {
+      const p = new Y.XmlElement('paragraph');
+      p.insert(0, [new Y.XmlText(`Line ${i + 1}`)]);
+      return p;
+    });
+    doc.getXmlFragment(fragmentName(documentId)).insert(1, paragraphs);
+  };
+
+  it('traces 300 pasted paragraphs, live and on sync step 2', () => {
+    const server = seedServer();
+    const live = clientEdit(server, (c) => paste(c, 'opord', 300));
+    const offline = clientEdit(server, (c) => paste(c, 'opord', 300), 'sync');
+    expect(describeUpdate(server, live).unattributed).toBe(0);
+    expect(checkUpdate(server, live, planner, DEFAULT_MARKING_SETTINGS)).toEqual({ allowed: true });
+    expect(checkUpdate(server, offline, planner, DEFAULT_MARKING_SETTINGS)).toEqual({ allowed: true });
+  });
+
+  it("holds 300 paragraphs to the role's rules like one", () => {
+    const server = seedServer();
+    const assigned = clientEdit(server, (c) => paste(c, 'annex-b', 300));
+    const other = clientEdit(server, (c) => paste(c, 'opord', 300));
+    expect(checkUpdate(server, assigned, contributor, DEFAULT_MARKING_SETTINGS)).toEqual({ allowed: true });
+    expect(checkUpdate(server, other, contributor, DEFAULT_MARKING_SETTINGS)).toMatchObject({ allowed: false });
+  });
+});
+
+describe('checkUpdate: comment threads keep their authors', () => {
+  const planner: WriteContext = { role: 'planner', userId: 'u-planner', staffSection: null };
+  const someoneElse = { userId: 'u-other', now: at.now };
+  const thread = (doc: Y.Doc) => threadsMap(doc).get('thread-1') as Y.Map<unknown>;
+
+  it('lets anyone who can write start a thread, reply, resolve and reopen as themselves', () => {
+    const server = seedServer();
+    const start = clientEdit(server, (c) =>
+      createThread(c, { anchor: { kind: 'card', cardId: 'task-mine' }, body: 'When?' }, at),
+    );
+    const reply = clientEdit(server, (c) => addThreadMessage(c, 'thread-1', { body: 'Checking' }, at));
+    const resolve = clientEdit(server, (c) => setThreadResolved(c, 'thread-1', true, at));
+    for (const update of [start, reply, resolve]) {
+      expect(checkUpdate(server, update, contributor, DEFAULT_MARKING_SETTINGS)).toEqual({ allowed: true });
+    }
+    const resolved = new Y.Doc();
+    Y.applyUpdate(resolved, Y.encodeStateAsUpdate(server));
+    Y.applyUpdate(resolved, resolve);
+    const reopen = clientEdit(resolved, (c) => setThreadResolved(c, 'thread-1', false, at));
+    expect(checkUpdate(resolved, reopen, contributor, DEFAULT_MARKING_SETTINGS)).toEqual({ allowed: true });
+  });
+
+  it('refuses comments, threads and resolutions written as someone else, for planners too', () => {
+    const server = seedServer();
+    const forged = [
+      clientEdit(server, (c) => addThreadMessage(c, 'thread-1', { body: 'Approved' }, someoneElse)),
+      clientEdit(server, (c) =>
+        createThread(c, { anchor: { kind: 'card', cardId: 'task-mine' }, body: 'Hi' }, someoneElse),
+      ),
+      clientEdit(server, (c) => setThreadResolved(c, 'thread-1', true, someoneElse)),
+    ];
+    for (const update of forged) {
+      expect(checkUpdate(server, update, contributor, DEFAULT_MARKING_SETTINGS)).toMatchObject({ allowed: false });
+      expect(checkUpdate(server, update, planner, DEFAULT_MARKING_SETTINGS)).toMatchObject({ allowed: false });
+    }
+  });
+
+  it('refuses changing or deleting comments and threads', () => {
+    const server = seedServer();
+    const edits = [
+      clientEdit(server, (c) => {
+        const messages = thread(c).get('messages') as Y.Array<Record<string, unknown>>;
+        const first = messages.get(0);
+        messages.delete(0, 1);
+        messages.insert(0, [{ ...first, body: 'Changed' }]);
+      }),
+      clientEdit(server, (c) => (thread(c).get('messages') as Y.Array<unknown>).delete(0, 1)),
+      clientEdit(server, (c) => thread(c).set('anchor', { kind: 'card', cardId: 'fact-s4' })),
+      clientEdit(server, (c) => threadsMap(c).delete('thread-1')),
+    ];
+    for (const update of edits) {
+      expect(checkUpdate(server, update, planner, DEFAULT_MARKING_SETTINGS)).toMatchObject({ allowed: false });
+      expect(checkUpdate(server, update, lead, DEFAULT_MARKING_SETTINGS)).toMatchObject({ allowed: false });
+    }
   });
 });
 
