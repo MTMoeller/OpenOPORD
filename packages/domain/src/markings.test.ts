@@ -8,12 +8,14 @@ import {
   isReleasableTo,
   type MarkingSettings,
   portionMark,
+  screenMarking,
   systemMarking,
   validateMarkingSettings,
 } from './markings';
 
 const settings: MarkingSettings = {
-  systemMarkingId: 'CUI',
+  systemMarkingId: 'U',
+  ceilingId: 'CUI',
   markings: [
     { id: 'S', label: 'SECRET', abbrev: 'S', rank: 3, bannerColor: '#C8102E', textColor: '#FFFFFF' },
     { id: 'U', label: 'UNCLASSIFIED', abbrev: 'U', rank: 0, bannerColor: '#007A33', textColor: '#FFFFFF' },
@@ -38,9 +40,9 @@ describe('highestMarking', () => {
   });
 });
 
-describe('system marking ceiling', () => {
-  it('allows markings at or below the system marking', () => {
-    expect(systemMarking(settings).id).toBe('CUI');
+describe('system marking and ceiling', () => {
+  it('allows markings at or below the ceiling', () => {
+    expect(systemMarking(settings).id).toBe('U');
     expect(isAllowedMarking(settings, 'U')).toBe(true);
     expect(isAllowedMarking(settings, 'CUI')).toBe(true);
     expect(isAllowedMarking(settings, 'S')).toBe(false);
@@ -48,9 +50,30 @@ describe('system marking ceiling', () => {
     expect(allowedMarkings(settings).map((m) => m.id)).toEqual(['U', 'CUI']);
   });
 
-  it('defaults to an UNCLASSIFIED system', () => {
+  it('defaults the ceiling to the highest configured marking', () => {
+    const open = { ...settings, ceilingId: null };
+    expect(allowedMarkings(open).map((m) => m.id)).toEqual(['U', 'CUI', 'S']);
+  });
+
+  it('defaults to an UNCLASSIFIED system that may hold CUI', () => {
     expect(systemMarking(DEFAULT_MARKING_SETTINGS).label).toBe('UNCLASSIFIED');
+    expect(isAllowedMarking(DEFAULT_MARKING_SETTINGS, 'CUI')).toBe(true);
     expect(validateMarkingSettings(DEFAULT_MARKING_SETTINGS)).toEqual([]);
+  });
+
+  it('shows the higher of the system marking and the content on screens', () => {
+    expect(screenMarking(settings, []).id).toBe('U');
+    expect(screenMarking(settings, ['CUI']).id).toBe('CUI');
+    expect(screenMarking({ ...settings, systemMarkingId: 'CUI' }, ['U']).id).toBe('CUI');
+  });
+
+  it('rejects a ceiling below the system marking or outside the list', () => {
+    expect(validateMarkingSettings({ ...settings, systemMarkingId: 'S' })).toContain(
+      'The system marking cannot be higher than the highest allowed marking.',
+    );
+    expect(validateMarkingSettings({ ...settings, ceilingId: 'X' })).toContain(
+      'The highest allowed marking must be one of the markings.',
+    );
   });
 });
 

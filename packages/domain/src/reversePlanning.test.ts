@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, ReversePlanningError, reversePlan } from './reversePlanning';
+import {
+  formatDuration,
+  formatStaffShare,
+  parseStaffShare,
+  ReversePlanningError,
+  reversePlan,
+} from './reversePlanning';
 
 const at = (hhmm: string) => new Date(`2026-12-11T${hhmm}:00Z`);
 const hhmm = (d: Date) => d.toISOString().slice(11, 16);
@@ -10,6 +16,17 @@ describe('reversePlan (1/3–2/3 rule)', () => {
     expect(hhmm(plan.staffPlanningComplete)).toBe('10:40');
     expect(plan.staffMs).toBe(160 * 60_000);
     expect(plan.subordinateMs).toBe(320 * 60_000);
+  });
+
+  it('gives 1040 with the packs’ stored one-third (0.3333333333), despite floating-point error', () => {
+    const plan = reversePlan({ missionReceived: at('08:00'), execution: at('16:00'), staffFraction: 0.3333333333 });
+    expect(hhmm(plan.staffPlanningComplete)).toBe('10:40');
+    const long = reversePlan({
+      missionReceived: new Date('2026-12-10T21:00:00Z'),
+      execution: new Date('2026-12-12T19:00:00Z'),
+      staffFraction: 0.3333333333,
+    });
+    expect(long.staffMs).toBe((46 * 60 * 60_000) / 3);
   });
 
   it('uses a configurable fraction', () => {
@@ -85,5 +102,25 @@ describe('formatDuration', () => {
     expect(formatDuration(160 * 60_000)).toBe('2 h 40 min');
     expect(formatDuration(120 * 60_000)).toBe('2 h');
     expect(formatDuration(5 * 60_000)).toBe('5 min');
+  });
+});
+
+describe('staff share input', () => {
+  it('reads fractions, percentages and decimals', () => {
+    expect(parseStaffShare('1/3')).toBeCloseTo(1 / 3, 12);
+    expect(parseStaffShare(' 1 / 4 ')).toBe(0.25);
+    expect(parseStaffShare('25%')).toBe(0.25);
+    expect(parseStaffShare('25')).toBe(0.25);
+    expect(parseStaffShare('0.4')).toBe(0.4);
+  });
+
+  it('rejects values outside 0–1 and junk', () => {
+    for (const bad of ['', '0', '1', '100%', '3/2', 'abc', '-0.2', '1/0']) expect(parseStaffShare(bad)).toBeNull();
+  });
+
+  it('shows doctrinal shares as fractions', () => {
+    expect(formatStaffShare(0.3333333333)).toBe('1/3');
+    expect(formatStaffShare(0.25)).toBe('1/4');
+    expect(formatStaffShare(0.3)).toBe('30%');
   });
 });

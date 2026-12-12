@@ -1,6 +1,12 @@
 /**
  * Markings and releasability (SPEC section 3, item 1). The organization configures a ranked marking list, the system
- * marking (the highest marking this instance may hold) and releasability groups for partners.
+ * marking, an optional ceiling and releasability groups for partners.
+ *
+ * - The system marking is the banner on every screen. A screen that shows plan content shows the higher of the
+ *   system marking and the highest marking of that content (`screenMarking`).
+ * - The ceiling is the highest marking content on this instance may carry. It defaults to the highest configured
+ *   marking, so an UNCLASSIFIED system can still hold CUI content.
+ * - Products (orders, exports) carry the highest marking of their contents (`highestMarking`).
  */
 
 export interface MarkingDef {
@@ -21,7 +27,10 @@ export interface ReleasabilityGroup {
 }
 
 export interface MarkingSettings {
+  /** The banner on every screen. */
   systemMarkingId: string;
+  /** The highest marking content may carry; the highest configured marking when unset. */
+  ceilingId?: string | null;
   markings: MarkingDef[];
   releasability: ReleasabilityGroup[];
 }
@@ -61,6 +70,11 @@ export function systemMarking(settings: MarkingSettings): MarkingDef {
   return findMarking(settings, settings.systemMarkingId) ?? highestConfiguredMarking(settings);
 }
 
+/** The highest marking content may carry. */
+export function ceilingMarking(settings: MarkingSettings): MarkingDef {
+  return findMarking(settings, settings.ceilingId) ?? highestConfiguredMarking(settings);
+}
+
 /**
  * The highest marking among `ids`. Missing ids (unmarked content) count as the lowest marking. Unknown ids count as
  * the highest configured marking, so a typo or a deleted marking can only over-mark, never under-mark.
@@ -75,15 +89,25 @@ export function highestMarking(settings: MarkingSettings, ids: Iterable<string |
   return best;
 }
 
-/** Content may not carry a marking above the system marking. */
+/** The banner of a screen that shows content: never below the system marking, never below the content. */
+export function screenMarking(
+  settings: MarkingSettings,
+  contentIds: Iterable<string | null | undefined> = [],
+): MarkingDef {
+  const content = highestMarking(settings, contentIds);
+  const system = systemMarking(settings);
+  return content.rank > system.rank ? content : system;
+}
+
+/** Content may not carry a marking above the ceiling. */
 export function isAllowedMarking(settings: MarkingSettings, id: string): boolean {
   const def = findMarking(settings, id);
   if (!def) return false;
-  return def.rank <= systemMarking(settings).rank;
+  return def.rank <= ceilingMarking(settings).rank;
 }
 
 export function allowedMarkings(settings: MarkingSettings): MarkingDef[] {
-  const ceiling = systemMarking(settings).rank;
+  const ceiling = ceilingMarking(settings).rank;
   return sortedMarkings(settings).filter((m) => m.rank <= ceiling);
 }
 
@@ -120,6 +144,14 @@ export function validateMarkingSettings(settings: MarkingSettings): string[] {
     ranks.add(m.rank);
   }
   if (!ids.has(settings.systemMarkingId)) errors.push('The system marking must be one of the markings.');
+  if (settings.ceilingId != null && settings.ceilingId !== '') {
+    const ceiling = settings.markings.find((m) => m.id === settings.ceilingId);
+    const system = settings.markings.find((m) => m.id === settings.systemMarkingId);
+    if (!ceiling) errors.push('The highest allowed marking must be one of the markings.');
+    else if (system && system.rank > ceiling.rank) {
+      errors.push('The system marking cannot be higher than the highest allowed marking.');
+    }
+  }
   const groupIds = new Set<string>();
   for (const g of settings.releasability) {
     if (!g.id.trim() || !g.label.trim()) errors.push('Every releasability group needs an id and a label.');

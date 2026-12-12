@@ -7,10 +7,25 @@ import {
   createThread,
   deleteCard,
   fragmentName,
+  readCard,
+  readDocument,
+  readProcess,
   setStep,
   updateCard,
+  updateDocumentMeta,
 } from './planDoc';
-import { checkUpdate, describeUpdate, type WriteContext } from './updatePolicy';
+import {
+  canComment,
+  canCreateCards,
+  canCreateDocuments,
+  canEditDocumentBody,
+  canEditDocumentSettings,
+  canEditStep,
+  cardEditRight,
+  checkUpdate,
+  describeUpdate,
+  type WriteContext,
+} from './updatePolicy';
 
 const admin = { userId: 'u-planner', now: new Date('2026-12-11T08:00:00Z') };
 
@@ -242,5 +257,69 @@ describe('checkUpdate: other roles', () => {
     expect(checkUpdate(server, update, { role: 'partner', userId: 'u-contrib', staffSection: null }).allowed).toBe(
       false,
     );
+  });
+});
+
+describe('edit rights for the UI agree with the write policy', () => {
+  const contexts: WriteContext[] = [
+    { role: 'commander', userId: 'u-cdr', staffSection: null },
+    { role: 'planner', userId: 'u-planner', staffSection: 'S3' },
+    lead,
+    { role: 'section_lead', userId: 'u-lead4', staffSection: 'S4' },
+    contributor,
+    { role: 'observer', userId: 'u-obs', staffSection: null },
+  ];
+  const cardIds = ['task-mine', 'task-other', 'fact-s2', 'fact-s4'];
+  const allowed = (server: Y.Doc, ctx: WriteContext, fn: (c: Y.Doc) => void) =>
+    checkUpdate(server, clientEdit(server, fn), ctx).allowed;
+
+  it('cardEditRight matches what the server accepts for each role and Card', () => {
+    for (const ctx of contexts) {
+      for (const id of cardIds) {
+        const server = seedServer();
+        const card = readCard(server, id);
+        if (!card) throw new Error('fixture');
+        const actor = { userId: ctx.userId };
+        const title = allowed(server, ctx, (c) => updateCard(c, id, { title: 'Changed' }, actor));
+        const status = allowed(server, ctx, (c) => updateCard(c, id, { fields: { status: 'done' } }, actor));
+        const right = cardEditRight(card, ctx);
+        expect({ ctx: ctx.userId, id, right }).toEqual({
+          ctx: ctx.userId,
+          id,
+          right: title ? 'all' : status ? 'status' : 'none',
+        });
+      }
+    }
+  });
+
+  it('document, step, creation and comment rights match the server', () => {
+    for (const ctx of contexts) {
+      const server = seedServer();
+      const actor = { userId: ctx.userId };
+      for (const id of ['annex-b', 'opord']) {
+        const meta = readDocument(server, id);
+        if (!meta) throw new Error('fixture');
+        expect(canEditDocumentBody(meta, ctx)).toBe(allowed(server, ctx, (c) => text(c, id).insert(0, 'x')));
+        expect(canEditDocumentSettings(meta, ctx)).toBe(
+          allowed(server, ctx, (c) => updateDocumentMeta(c, id, { title: 'Renamed' })),
+        );
+      }
+      for (const stepId of ['mission-analysis', 'coa-development']) {
+        expect(canEditStep(readProcess(server)[stepId], ctx)).toBe(
+          allowed(server, ctx, (c) => setStep(c, stepId, { status: 'done' })),
+        );
+      }
+      expect(canCreateCards(ctx)).toBe(
+        allowed(server, ctx, (c) =>
+          createCard(c, { type: 'Fact', title: 'New', ownerSection: ctx.staffSection }, actor),
+        ),
+      );
+      expect(canCreateDocuments(ctx)).toBe(
+        allowed(server, ctx, (c) => createDocumentMeta(c, { kind: 'annex', title: 'New annex' }, actor)),
+      );
+      expect(canComment(ctx)).toBe(
+        allowed(server, ctx, (c) => addThreadMessage(c, 'thread-1', { body: 'Reply' }, actor)),
+      );
+    }
   });
 });

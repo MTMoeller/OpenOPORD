@@ -54,7 +54,8 @@ export function reversePlan(input: ReversePlanInput): ReversePlan {
   }
 
   const availableMs = end - start;
-  const staffMs = Math.floor((availableMs * fraction) / MINUTE) * MINUTE;
+  // A tiny tolerance absorbs floating-point error, so a stored 0.3333333333 of 8 h still gives 2 h 40 min.
+  const staffMs = Math.floor((availableMs * fraction) / MINUTE + 1e-6) * MINUTE;
   const staffPlanningComplete = new Date(start + staffMs);
 
   return {
@@ -101,4 +102,34 @@ export function formatDuration(ms: number): string {
   const m = minutes % 60;
   if (h === 0) return `${m} min`;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+const COMMON_SHARES: [number, string][] = [
+  [1 / 3, '1/3'],
+  [1 / 4, '1/4'],
+  [1 / 2, '1/2'],
+  [1 / 5, '1/5'],
+];
+
+/** Shows the staff's share of planning time: "1/3" for the doctrinal values, otherwise a percentage. */
+export function formatStaffShare(fraction: number): string {
+  for (const [value, label] of COMMON_SHARES) if (Math.abs(fraction - value) < 1e-6) return label;
+  return `${Math.round(fraction * 1000) / 10}%`;
+}
+
+/**
+ * Reads a staff share typed as a fraction ("1/3"), a percentage ("25%" or "25") or a decimal ("0.25"). Returns a
+ * value strictly between 0 and 1, or null.
+ */
+export function parseStaffShare(input: string): number | null {
+  const text = input.trim().replace(/\s+/g, '');
+  let value: number;
+  const ratio = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(text);
+  if (ratio) value = Number(ratio[1]) / Number(ratio[2]);
+  else if (/^\d+(?:\.\d+)?%$/.test(text)) value = Number(text.slice(0, -1)) / 100;
+  else if (/^\d+(?:\.\d+)?$/.test(text)) {
+    const n = Number(text);
+    value = n > 1 ? n / 100 : n;
+  } else return null;
+  return Number.isFinite(value) && value > 0 && value < 1 ? value : null;
 }

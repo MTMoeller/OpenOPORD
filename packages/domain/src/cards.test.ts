@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_TYPE_DEFS, CARD_TYPES, cardSummary, PHASE1_CARD_TYPES, validateField, validateFields } from './cards';
+import {
+  CARD_TYPE_DEFS,
+  CARD_TYPES,
+  cardFieldLabel,
+  cardSummary,
+  fieldValueLabel,
+  type PackLists,
+  PHASE1_CARD_TYPES,
+  validateField,
+  validateFields,
+} from './cards';
 import { checkMgrs, formatMgrs, normalizeMgrs, toMgrs } from './grid';
 
 describe('Card type definitions', () => {
@@ -91,5 +101,68 @@ describe('cardSummary', () => {
     expect(cardSummary({ type: 'Question', fields: { status: 'open' } })).toBe('Open');
     expect(cardSummary({ type: 'Note', fields: { body: 'x' } })).toBe('');
     expect(cardSummary({ type: 'NotAType', fields: {} })).toBe('');
+  });
+});
+
+describe('display labels from pack lists', () => {
+  const lists: PackLists = {
+    'risk.levels': [
+      { value: 'h', label: 'High' },
+      { value: 'm', label: 'Medium' },
+    ],
+    'risk.probability': [{ value: 'occasional', label: 'Occasional (C)' }],
+  };
+  const hazardField = (key: string) => {
+    const def = CARD_TYPE_DEFS.Hazard.fields.find((f) => f.key === key);
+    if (!def) throw new Error(key);
+    return def;
+  };
+
+  it('marks the Hazard risk fields as drawing from the pack risk matrix', () => {
+    expect(hazardField('probability').packList).toBe('risk.probability');
+    expect(hazardField('severity').packList).toBe('risk.severity');
+    expect(hazardField('initialRisk').packList).toBe('risk.levels');
+    expect(hazardField('residualRisk').packList).toBe('risk.levels');
+  });
+
+  it('shows the pack label for a pack-list value and the raw value when the pack has no match', () => {
+    expect(fieldValueLabel(hazardField('initialRisk'), 'h', lists)).toBe('High');
+    expect(fieldValueLabel(hazardField('probability'), 'occasional', lists)).toBe('Occasional (C)');
+    expect(fieldValueLabel(hazardField('severity'), 'critical', lists)).toBe('critical');
+    expect(fieldValueLabel(hazardField('initialRisk'), 'h')).toBe('h');
+    expect(fieldValueLabel(hazardField('initialRisk'), '', lists)).toBe('');
+  });
+
+  it('shows select labels, numbers and lists', () => {
+    const status = CARD_TYPE_DEFS.Task.fields.find((f) => f.key === 'status');
+    if (!status) throw new Error('status');
+    expect(fieldValueLabel(status, 'not-started')).toBe('Not started');
+    expect(fieldValueLabel(status, 'gone')).toBe('gone');
+    const quantity = CARD_TYPE_DEFS.Resource.fields.find((f) => f.key === 'quantity');
+    if (!quantity) throw new Error('quantity');
+    expect(fieldValueLabel(quantity, 12)).toBe('12');
+    expect(fieldValueLabel({ key: 'x', label: 'X', kind: 'text' }, ['a', 'b'])).toBe('a, b');
+  });
+
+  it('spaces grids for reading', () => {
+    expect(cardSummary({ type: 'Location', fields: { grid: '11snv4364505309' } })).toBe('11S NV 43645 05309');
+    const route = CARD_TYPE_DEFS.Location.fields.find((f) => f.kind === 'gridList');
+    if (route)
+      expect(fieldValueLabel(route, ['11SNV4364505309', '11SNV5344708467'])).toBe(
+        '11S NV 43645 05309, 11S NV 53447 08467',
+      );
+  });
+
+  it('uses pack labels in the Card summary', () => {
+    const hazard = { type: 'Hazard', fields: { initialRisk: 'h' } };
+    expect(cardSummary(hazard, lists)).toBe('High');
+    expect(cardSummary(hazard)).toBe('h');
+  });
+
+  it('labels one field of a Card by key', () => {
+    expect(cardFieldLabel({ type: 'Task', fields: { status: 'in-progress' } }, 'status')).toBe('In progress');
+    expect(cardFieldLabel({ type: 'Task', fields: {} }, 'status')).toBe('');
+    expect(cardFieldLabel({ type: 'Task', fields: { status: 'x' } }, 'nope')).toBe('');
+    expect(cardFieldLabel({ type: 'NotAType', fields: { status: 'x' } }, 'status')).toBe('');
   });
 });

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { CARD_TYPES } from '@openopord/domain';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PACKS_DIR, loadPack, loadPacks, PackError, PackRegistry } from './loader';
-import { cardTypeLabel, findOrderFormat, type ParagraphNode, riskLevel } from './schema';
+import { cardTypeLabel, findOrderFormat, type ParagraphNode, packLists, riskLevel } from './schema';
 
 describe('shipped packs', () => {
   const packs = loadPacks();
@@ -81,6 +81,20 @@ describe('shipped packs', () => {
     if (!mdmp) throw new Error('missing pack');
     expect(riskLevel(mdmp, 'catastrophic', 'frequent')).toBe('eh');
     expect(riskLevel(mdmp, 'negligible', 'unlikely')).toBe('l');
+  });
+
+  it('offers the risk matrix wording as Card field options', () => {
+    const mdmp = packs.find((p) => p.manifest.id === 'us-army-mdmp');
+    if (!mdmp?.risk) throw new Error('missing pack');
+    const lists = packLists(mdmp);
+    expect(lists['risk.levels']?.map((o) => o.value)).toEqual(mdmp.risk.levels.map((l) => l.id));
+    expect(lists['risk.levels']?.find((o) => o.value === 'h')?.label).toBe(
+      mdmp.risk.levels.find((l) => l.id === 'h')?.label,
+    );
+    expect(lists['risk.probability']).toHaveLength(mdmp.risk.probability.length);
+    expect(lists['risk.severity']).toHaveLength(mdmp.risk.severity.length);
+    expect(packLists({ ...mdmp, risk: undefined })).toEqual({});
+    expect(packLists(null)).toEqual({});
   });
 });
 

@@ -96,3 +96,30 @@ export function isValidTimeZone(timeZone: string): boolean {
     return false;
   }
 }
+
+/** The value of a `datetime-local` input ("2026-12-11T08:00") showing `date` in the plan's time zone. */
+export function toZonedInput(date: Date, timeZone = 'UTC'): string {
+  const p = zonedParts(date, timeZone);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/**
+ * Reads a `datetime-local` value as a wall-clock time in the plan's time zone and returns the instant, or null when
+ * the value is not a valid time. In a daylight-saving gap the time moves forward by the gap, as clocks do.
+ */
+export function fromZonedInput(value: string, timeZone = 'UTC'): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const [year, month, day, hour, minute] = m.slice(1).map(Number) as [number, number, number, number, number];
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  if (new Date(wall).getUTCDate() !== day) return null;
+  const offsetAt = (t: number) => zonedParts(new Date(t), timeZone).offsetMinutes * 60_000;
+  const first = wall - offsetAt(wall);
+  const second = wall - offsetAt(first);
+  const candidates = [...new Set([first, second])].sort((x, y) => x - y);
+  const wanted = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+  // An exact match (the earlier one when the time occurs twice); otherwise the time is in a gap: move forward.
+  const exact = candidates.find((t) => toZonedInput(new Date(t), timeZone) === wanted);
+  return new Date(exact ?? (candidates[candidates.length - 1] as number));
+}

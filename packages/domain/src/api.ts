@@ -80,6 +80,7 @@ export const MemberPatch = z.object({
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use #RRGGBB.');
 export const MarkingSettingsBody = z.object({
   systemMarkingId: z.string().min(1),
+  ceilingId: z.string().min(1).nullable().optional(),
   markings: z
     .array(
       z.object({

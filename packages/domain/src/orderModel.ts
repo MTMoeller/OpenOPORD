@@ -2,7 +2,7 @@
  * Order model: the editor's ProseMirror JSON resolved against the plan's Cards and the pack's numbering. Exports (HTML,
  * PDF, DOCX), the usage index and snapshot comparison all read this model, so they agree with the editor.
  */
-import { CARD_TYPE_DEFS, cardSummary, isCardType } from './cards';
+import { CARD_TYPE_DEFS, cardSummary, fieldValueLabel, isCardType, type PackLists } from './cards';
 import { formatMgrs } from './grid';
 import { DEFAULT_LEVEL_FORMATS, type LevelFormat, numberParagraphs } from './numbering';
 import type { CardData } from './planDoc';
@@ -72,7 +72,12 @@ export function sortCardsForList(cards: CardData[]): CardData[] {
 }
 
 /** Label/value lines for a Card, resolving references to other Cards by title. */
-export function cardLines(card: CardData, cardsById: ReadonlyMap<string, CardData>, timeZone = 'UTC'): CardLines {
+export function cardLines(
+  card: CardData,
+  cardsById: ReadonlyMap<string, CardData>,
+  timeZone = 'UTC',
+  lists: PackLists = {},
+): CardLines {
   const details: { label: string; value: string }[] = [];
   if (isCardType(card.type)) {
     for (const field of CARD_TYPE_DEFS[card.type].fields) {
@@ -93,9 +98,6 @@ export function cardLines(card: CardData, cardsById: ReadonlyMap<string, CardDat
           value = Number.isNaN(d.getTime()) ? String(raw) : formatDtg(d, timeZone);
           break;
         }
-        case 'select':
-          value = field.options?.find((o) => o.value === raw)?.label ?? String(raw);
-          break;
         case 'grid':
           value = formatMgrs(String(raw));
           break;
@@ -103,12 +105,12 @@ export function cardLines(card: CardData, cardsById: ReadonlyMap<string, CardDat
           value = (Array.isArray(raw) ? raw : []).map((g) => formatMgrs(String(g))).join(' – ');
           break;
         default:
-          value = String(raw);
+          value = fieldValueLabel(field, raw, lists);
       }
       if (value) details.push({ label: field.label, value });
     }
   }
-  return { title: card.title || cardSummary(card) || '(untitled Card)', marking: card.marking, details };
+  return { title: card.title || cardSummary(card, lists) || '(untitled Card)', marking: card.marking, details };
 }
 
 /** Text runs of a node's inline content (text with marks and hard breaks). */
@@ -153,6 +155,8 @@ export interface BuildOrderOptions {
   timeZone?: string;
   /** Display label for a Card type in lists (pack terms). */
   typeLabel?: (cardType: string) => string;
+  /** Pack lists for fields that store pack ids, such as risk levels. */
+  lists?: PackLists;
 }
 
 export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOrderOptions): OrderModel {
@@ -198,7 +202,7 @@ export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOr
         const cardId = String(node.attrs?.cardId ?? '');
         const card = cardsById.get(cardId) ?? null;
         if (card) markingIds.push(card.marking);
-        return { kind: 'card', cardId, card, lines: card ? cardLines(card, cardsById, timeZone) : null };
+        return { kind: 'card', cardId, card, lines: card ? cardLines(card, cardsById, timeZone, options.lists) : null };
       }
       case 'cardList': {
         const filter: CardListFilter = {
@@ -212,7 +216,7 @@ export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOr
           kind: 'cardList',
           cardType: filter.cardType,
           label: typeLabel(filter.cardType),
-          cards: cards.map((card) => ({ card, lines: cardLines(card, cardsById, timeZone) })),
+          cards: cards.map((card) => ({ card, lines: cardLines(card, cardsById, timeZone, options.lists) })),
         };
       }
       default:

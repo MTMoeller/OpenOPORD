@@ -2,7 +2,7 @@
  * An issued product: an order (or annex) and its annexes, resolved against the plan's Cards and the pack's numbering,
  * with the highest marking of everything in it.
  */
-import { type DoctrinePack, findOrderFormat } from '@openopord/doctrine';
+import { type DoctrinePack, findOrderFormat, packLists } from '@openopord/doctrine';
 import {
   bannerText,
   buildOrderModel,
@@ -74,6 +74,7 @@ export function buildProduct(input: ProductInput): OrderProduct {
       formats: pack?.orders.numbering,
       timeZone: input.timeZone,
       typeLabel,
+      lists: packLists(pack),
     });
     return {
       documentId: d.id,

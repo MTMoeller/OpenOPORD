@@ -223,3 +223,69 @@ export function checkUpdate(doc: Y.Doc, update: Uint8Array, ctx: WriteContext): 
   }
   return { allowed: true };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Edit rights for the UI. These mirror `checkChange`, so the UI offers only edits the server accepts. The server
+// remains the authority: it checks every update whatever the UI offers.
+
+export type CardEditRight = 'all' | 'status' | 'none';
+
+const writes = (ctx: WriteContext) =>
+  ctx.role === 'commander' || ctx.role === 'planner' || ctx.role === 'section_lead' || ctx.role === 'contributor';
+const full = (ctx: WriteContext) => ctx.role === 'commander' || ctx.role === 'planner';
+
+/** What this person may change on a Card: everything, only the status (assigned Task), or nothing. */
+export function cardEditRight(
+  card: { ownerSection: string | null; createdBy: string | null; assignee: string | null },
+  ctx: WriteContext,
+): CardEditRight {
+  if (full(ctx)) return 'all';
+  if (!writes(ctx)) return 'none';
+  if (
+    ctx.role === 'section_lead' &&
+    ((ctx.staffSection && card.ownerSection === ctx.staffSection) || card.createdBy === ctx.userId)
+  ) {
+    return 'all';
+  }
+  return card.assignee === ctx.userId ? 'status' : 'none';
+}
+
+export function canCreateCards(ctx: WriteContext): boolean {
+  return full(ctx) || ctx.role === 'section_lead';
+}
+
+export function canLinkCards(ctx: WriteContext): boolean {
+  return canCreateCards(ctx);
+}
+
+export function canCreateDocuments(ctx: WriteContext): boolean {
+  return full(ctx);
+}
+
+/** The document body (text, headings, embeds). */
+export function canEditDocumentBody(
+  meta: { ownerSection: string | null; assignees: readonly string[] },
+  ctx: WriteContext,
+): boolean {
+  if (full(ctx)) return true;
+  if (!writes(ctx)) return false;
+  if (meta.assignees.includes(ctx.userId)) return true;
+  return ctx.role === 'section_lead' && Boolean(ctx.staffSection) && meta.ownerSection === ctx.staffSection;
+}
+
+/** The document's settings (title, owner section, assignees). */
+export function canEditDocumentSettings(meta: { ownerSection: string | null }, ctx: WriteContext): boolean {
+  if (full(ctx)) return true;
+  return ctx.role === 'section_lead' && Boolean(ctx.staffSection) && meta.ownerSection === ctx.staffSection;
+}
+
+/** A process step's status and due time; planners also set the owner. */
+export function canEditStep(step: { owner: string | null } | undefined, ctx: WriteContext): boolean {
+  if (full(ctx)) return true;
+  if (!writes(ctx)) return false;
+  return Boolean(step && step.owner === ctx.userId);
+}
+
+export function canComment(ctx: WriteContext): boolean {
+  return writes(ctx);
+}

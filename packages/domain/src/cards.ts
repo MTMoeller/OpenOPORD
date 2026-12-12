@@ -2,7 +2,7 @@
  * Card types (SPEC section 4, ADR-0002). Each type has a field list that drives validation and the schema-driven
  * Card editor. Doctrine-specific labels can be overridden by the pack's `terms`.
  */
-import { checkMgrs } from './grid';
+import { checkMgrs, formatMgrs } from './grid';
 
 export const CARD_TYPES = [
   'Task',
@@ -52,11 +52,20 @@ export interface FieldOption {
   label: string;
 }
 
+/**
+ * Lists in the doctrine pack that a text field can take its values from. The pack holds the wording; the Card stores
+ * the list item's id, and screens and exports show the pack's label.
+ */
+export type PackListKey = 'risk.probability' | 'risk.severity' | 'risk.levels';
+export type PackLists = Partial<Record<PackListKey, readonly FieldOption[]>>;
+
 export interface FieldDef {
   key: string;
   label: string;
   kind: FieldKind;
   options?: readonly FieldOption[];
+  /** For `text` fields: offer and show the items of this pack list. Any text stays valid (packs differ). */
+  packList?: PackListKey;
   refTypes?: readonly CardType[];
   help?: string;
 }
@@ -264,12 +273,13 @@ export const CARD_TYPE_DEFS: Record<CardType, CardTypeDef> = {
     fields: [
       { key: 'hazard', label: 'Hazard', kind: 'longtext' },
       { key: 'cause', label: 'Cause', kind: 'longtext' },
-      // Probability, severity and risk levels come from the plan's doctrine pack risk matrix (phase 2).
-      { key: 'probability', label: 'Probability', kind: 'text', help: 'From the doctrine pack risk matrix.' },
-      { key: 'severity', label: 'Severity', kind: 'text', help: 'From the doctrine pack risk matrix.' },
-      { key: 'initialRisk', label: 'Initial risk', kind: 'text' },
+      // Probability, severity and risk levels come from the plan's doctrine pack risk matrix. Phase 2 adds the risk
+      // worksheet that computes the levels.
+      { key: 'probability', label: 'Probability', kind: 'text', packList: 'risk.probability' },
+      { key: 'severity', label: 'Severity', kind: 'text', packList: 'risk.severity' },
+      { key: 'initialRisk', label: 'Initial risk', kind: 'text', packList: 'risk.levels' },
       { key: 'controls', label: 'Controls', kind: 'longtext' },
-      { key: 'residualRisk', label: 'Residual risk', kind: 'text' },
+      { key: 'residualRisk', label: 'Residual risk', kind: 'text', packList: 'risk.levels' },
       { key: 'owner', label: 'Owner', kind: 'text' },
     ],
   },
@@ -440,14 +450,34 @@ export function validateFields(type: CardType, fields: Record<string, unknown>):
   return errors;
 }
 
+/**
+ * Display text for a field value: select values and pack-list ids show their labels and grids are spaced; other
+ * values show as stored. Card references and times need plan context and are formatted by the order model instead.
+ */
+export function fieldValueLabel(def: FieldDef, value: unknown, lists: PackLists = {}): string {
+  if (value === null || value === undefined || value === '') return '';
+  if (def.kind === 'grid' && typeof value === 'string') return formatMgrs(value);
+  if (def.kind === 'gridList' && Array.isArray(value)) return value.map((g) => formatMgrs(String(g))).join(', ');
+  if (typeof value === 'string') {
+    const options = def.kind === 'select' ? def.options : def.packList ? lists[def.packList] : undefined;
+    const option = options?.find((o) => o.value === value);
+    if (option) return option.label;
+  }
+  return Array.isArray(value) ? value.map(String).join(', ') : String(value);
+}
+
+type CardFields = { type: string; fields: Record<string, unknown> };
+
+/** Display text for one field of a Card, or '' when the field is empty or unknown. */
+export function cardFieldLabel(card: CardFields, key: string, lists: PackLists = {}): string {
+  if (!isCardType(card.type)) return '';
+  const def = CARD_TYPE_DEFS[card.type].fields.find((f) => f.key === key);
+  return def ? fieldValueLabel(def, card.fields[key], lists) : '';
+}
+
 /** One-line summary of a Card for lists, embeds and pickers. */
-export function cardSummary(card: { type: string; fields: Record<string, unknown> }): string {
+export function cardSummary(card: CardFields, lists: PackLists = {}): string {
   if (!isCardType(card.type)) return '';
   const key = CARD_TYPE_DEFS[card.type].summaryField;
-  if (!key) return '';
-  const value = card.fields[key];
-  if (value == null || value === '') return '';
-  const def = CARD_TYPE_DEFS[card.type].fields.find((f) => f.key === key);
-  if (def?.kind === 'select') return def.options?.find((o) => o.value === value)?.label ?? String(value);
-  return String(value);
+  return key ? cardFieldLabel(card, key, lists) : '';
 }

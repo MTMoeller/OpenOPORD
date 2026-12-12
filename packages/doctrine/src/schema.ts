@@ -2,6 +2,7 @@
  * Doctrine pack schema (SPEC section 5). A pack is a versioned folder of YAML files. Doctrinal content cites a source
  * or carries a `todo` that starts with "TODO(SME):" naming the publication to check.
  */
+import type { PackLists } from '@openopord/domain';
 import { z } from 'zod';
 
 const todo = z
@@ -272,4 +273,17 @@ export function cardTypeLabel(pack: DoctrinePack | null | undefined, cardType: s
 /** Risk level for a probability and severity, from the pack matrix. */
 export function riskLevel(pack: DoctrinePack, severityId: string, probabilityId: string): string | null {
   return pack.risk?.matrix[severityId]?.[probabilityId] ?? null;
+}
+
+/** The pack lists that Card fields draw on (`FieldDef.packList`), as field options. */
+export function packLists(pack: DoctrinePack | null | undefined): PackLists {
+  const risk = pack?.risk;
+  if (!risk) return {};
+  const options = (items: readonly { id: string; label: string }[]) =>
+    items.map((item) => ({ value: item.id, label: item.label }));
+  return {
+    'risk.probability': options(risk.probability),
+    'risk.severity': options(risk.severity),
+    'risk.levels': options(risk.levels),
+  };
 }

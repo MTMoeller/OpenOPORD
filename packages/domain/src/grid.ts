@@ -1,7 +1,8 @@
 import * as mgrsNs from 'mgrs';
 
-// The mgrs package's ESM build exposes a default object at runtime although its types declare named exports.
-const mgrs = ((mgrsNs as unknown as { default?: typeof mgrsNs }).default ?? mgrsNs) as typeof mgrsNs;
+// Node loads the mgrs package's CommonJS build (one default object); bundlers load its ESM build (named exports).
+// Reflect.get reads the default without a static `.default` access, which bundlers flag as always undefined.
+const mgrs = (Reflect.get(mgrsNs, 'default') ?? mgrsNs) as typeof mgrsNs;
 
 /** "18S UJ 23371 06519" → "18SUJ2337106519" */
 export function normalizeMgrs(input: string): string {
