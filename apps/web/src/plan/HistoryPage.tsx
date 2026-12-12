@@ -14,7 +14,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, errorMessage } from '../api/client';
 import { snapshotsQuery } from '../api/queries';
-import type { PlanComparison, SnapshotView } from '../api/types';
+import type { PlanComparisonView, SnapshotView } from '../api/types';
+import { useScreenContent } from '../components/marking';
 import { bytes, when } from '../lib/format';
 import { usePlan } from './session';
 
@@ -230,8 +231,10 @@ function SaveVersionDialog({ onClose, onSaved }: { onClose: () => void; onSaved:
 function Comparison({ planId, from, to }: { planId: string; from: string; to: string }) {
   const result = useQuery({
     queryKey: ['plan', planId, 'compare', from, to],
-    queryFn: () => api.get<PlanComparison>(`/api/plans/${planId}/compare?from=${from}&to=${to}`),
+    queryFn: () => api.get<PlanComparisonView>(`/api/plans/${planId}/compare?from=${from}&to=${to}`),
   });
+  // The comparison shows text from older versions, which may be marked higher than the live plan.
+  useScreenContent(result.data ? { markingIds: [result.data.overallMarking] } : null);
   if (result.isPending) return <Spinner label="Comparing" />;
   if (result.isError) return <Alert tone="danger">{errorMessage(result.error)}</Alert>;
   const { cards, documents, process } = result.data;

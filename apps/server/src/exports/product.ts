@@ -1,14 +1,14 @@
 /**
  * An issued product: an order (or annex) and its annexes, resolved against the plan's Cards and the pack's numbering,
- * with the highest marking of everything in it.
+ * with the highest marking of everything in it, never below the system marking.
  */
 import { type DoctrinePack, findOrderFormat, packLists } from '@openopord/doctrine';
 import {
   bannerText,
   buildOrderModel,
   CARD_TYPE_DEFS,
+  commonReleasability,
   formatDtg,
-  highestMarking,
   isCardType,
   type MarkingDef,
   type MarkingSettings,
@@ -16,7 +16,9 @@ import {
   type PlanContent,
   type PlanDocumentContent,
   type PmNode,
-  portionMark,
+  portionMarkFor,
+  releasabilityLabels,
+  screenMarking,
 } from '@openopord/domain';
 
 export interface ProductPart {
@@ -34,12 +36,13 @@ export interface OrderProduct {
   unitName: string;
   issuedAt: Date;
   timeZone: string;
-  /** Highest marking of everything in the product. */
+  /** Highest marking of everything in the product, never below the system marking. */
   marking: MarkingDef;
+  /** The marking and the groups every portion of the product is released to, e.g. "CUI//REL TO COALITION". */
   banner: string;
   parts: ProductPart[];
-  /** Portion mark for a marking id, e.g. "(CUI)"; empty for unmarked content. */
-  portion: (markingId: string | null) => string;
+  /** Portion mark for a marking id and releasability, e.g. "(CUI//REL TO COALITION)"; empty when neither is set. */
+  portion: (markingId: string | null, releasability?: readonly string[]) => string;
   dtg: string;
 }
 
@@ -81,10 +84,10 @@ export function buildProduct(input: ProductInput): OrderProduct {
       title: d.title,
       annexLetter: d.annexLetter,
       model,
-      marking: highestMarking(markings, model.markingIds),
+      marking: screenMarking(markings, model.markingIds),
     };
   });
-  const marking = highestMarking(
+  const marking = screenMarking(
     markings,
     parts.flatMap((p) => p.model.markingIds),
   );
@@ -95,13 +98,12 @@ export function buildProduct(input: ProductInput): OrderProduct {
     issuedAt: input.issuedAt,
     timeZone: input.timeZone,
     marking,
-    banner: bannerText(marking),
+    banner: bannerText(
+      marking,
+      releasabilityLabels(markings, commonReleasability(parts.map((p) => p.model.releasableTo))),
+    ),
     parts,
-    portion: (id) => {
-      const def = id ? markings.markings.find((m) => m.id === id) : undefined;
-      if (id && !def) return `(${id})`;
-      return def ? portionMark(def) : '';
-    },
+    portion: (id, releasability = []) => portionMarkFor(markings, id, releasability),
     dtg: formatDtg(input.issuedAt, input.timeZone),
   };
 }

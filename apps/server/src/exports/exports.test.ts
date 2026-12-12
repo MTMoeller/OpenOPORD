@@ -1,4 +1,4 @@
-import { DEFAULT_MARKING_SETTINGS, type PlanContent, type PmNode } from '@openopord/domain';
+import { DEFAULT_MARKING_SETTINGS, type MarkingSettings, type PlanContent, type PmNode } from '@openopord/domain';
 import { readPlanContentJson } from '@openopord/editor-schema';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -22,12 +22,16 @@ const demo = readPlanContentJson(
 );
 const opord = demo.documents.find((d) => d.kind === 'opord');
 
-const product = (content: PlanContent, documentId = opord?.id as string) =>
+const product = (
+  content: PlanContent,
+  documentId = opord?.id as string,
+  markings: MarkingSettings = DEFAULT_MARKING_SETTINGS,
+) =>
   buildProduct({
     content,
     documentId,
     pack,
-    markings: DEFAULT_MARKING_SETTINGS,
+    markings,
     planTitle: 'OPERATION GRANITE SHIELD',
     unitName: '2 BCT',
     timeZone: 'UTC',
@@ -61,6 +65,41 @@ describe('order product', () => {
     if (first) first.marking = 'SOMETHING-ELSE';
     // Unknown markings count as the highest configured marking (fail safe).
     expect(product(unknown).marking.id).toBe('CUI');
+  });
+
+  it('never carries a banner below the system marking', () => {
+    const cuiSystem: MarkingSettings = { ...DEFAULT_MARKING_SETTINGS, systemMarkingId: 'CUI' };
+    const p = product(unmarked(), opord?.id as string, cuiSystem);
+    expect(p.marking.id).toBe('CUI');
+    expect(p.banner).toBe('CUI');
+    expect(p.parts.map((part) => part.marking.id)).toEqual(p.parts.map(() => 'CUI'));
+  });
+
+  it('is released only to the groups every portion of it is released to', () => {
+    const released = (): PlanContent => {
+      const c = structuredClone(demo);
+      for (const card of c.cards) card.releasability = ['COALITION'];
+      const mark = (n: PmNode) => {
+        if (n.type === 'orderHeading' && n.attrs) n.attrs.releasability = 'COALITION';
+        for (const child of n.content ?? []) mark(child);
+      };
+      for (const d of c.documents) mark(d.content as PmNode);
+      return c;
+    };
+    const all = product(released());
+    expect(all.banner).toBe('CUI//REL TO COALITION');
+    const html = orderHtml(all, { withBanners: true });
+    expect(html).toContain('<span class="num">1.</span> (U//REL TO COALITION) <span class="ht">Situation</span>');
+    expect(html).toContain('>CUI//REL TO COALITION<');
+
+    // One paragraph that is not released keeps the whole product from the group.
+    const one = released();
+    const main = one.documents.find((d) => d.kind === 'opord')?.content as PmNode;
+    const situation = main.content?.find((n) => n.type === 'orderHeading');
+    if (situation?.attrs) situation.attrs.releasability = null;
+    expect(product(one).banner).toBe('CUI');
+    expect(orderHtml(product(one))).toContain('<span class="num">1.</span> (U) <span class="ht">Situation</span>');
+    expect(product(demo).banner).toBe('CUI');
   });
 
   it('numbers order types per unit and year', () => {
@@ -122,6 +161,7 @@ describe('DOCX', () => {
       expect(xml).toMatch(/NUMPAGES/);
     }
     const body = strFromU8(files['word/document.xml'] as Uint8Array);
+    expect(body).toContain('(U)');
     expect(body).toContain('OPORD 26-01');
     expect(body).toContain('Seize OBJ BLUE');
     expect(body).toContain('Annex B – Intelligence');

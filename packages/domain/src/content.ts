@@ -120,6 +120,11 @@ export interface PlanComparison {
   process: StepChange[];
 }
 
+/** A comparison as the API serves it, with the highest marking in either version for the screen banner. */
+export interface PlanComparisonView extends PlanComparison {
+  overallMarking: string;
+}
+
 const TOP_LEVEL_FIELDS: { key: keyof CardData; label: string }[] = [
   { key: 'title', label: 'Title' },
   { key: 'marking', label: 'Marking' },

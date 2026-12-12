@@ -42,6 +42,8 @@ export const OrderHeading = Node.create({
     return {
       level: { ...dataAttr('level', (v) => Number(v ?? 1)), default: 1 },
       marking: dataAttr('marking'),
+      /** Releasability groups of the paragraph, comma-separated ids (formatReleasability); null when not released. */
+      releasability: dataAttr('releasability'),
       sectionKey: dataAttr('section-key'),
       prompt: dataAttr('prompt'),
     };

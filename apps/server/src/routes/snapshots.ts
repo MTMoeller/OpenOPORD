@@ -21,6 +21,7 @@ import {
   highestMarking,
   IssueOrderBody,
   isAllowedMarking,
+  type PlanComparisonView,
   type PlanContent,
   planMarkingIds,
   SnapshotBody,
@@ -192,17 +193,23 @@ export function snapshotRoutes(app: FastifyInstance, deps: AppDeps): void {
   });
 
   /** Compares a version with another version or with the live plan (`to=live`, the default). */
-  app.get<IdParams & { Querystring: { from?: string; to?: string } }>('/api/plans/:id/compare', async (req) => {
-    const ctx = await requirePlan(db, req, req.params.id, 'plan.read');
-    if (!req.query.from) throw badRequest('Choose a version to compare.');
-    const from = await findSnapshot(ctx.plan.id, req.query.from);
-    const to =
-      req.query.to && req.query.to !== 'live'
-        ? ((await findSnapshot(ctx.plan.id, req.query.to)).content as PlanContent)
-        : (await live(ctx.plan.id)).content;
-    const pack = deps.packs.get(ctx.plan.packId, ctx.plan.packVersion);
-    return comparePlanContent(from.content as PlanContent, to, { formats: pack?.orders.numbering });
-  });
+  app.get<IdParams & { Querystring: { from?: string; to?: string } }>(
+    '/api/plans/:id/compare',
+    async (req): Promise<PlanComparisonView> => {
+      const ctx = await requirePlan(db, req, req.params.id, 'plan.read');
+      if (!req.query.from) throw badRequest('Choose a version to compare.');
+      const from = (await findSnapshot(ctx.plan.id, req.query.from)).content as PlanContent;
+      const to =
+        req.query.to && req.query.to !== 'live'
+          ? ((await findSnapshot(ctx.plan.id, req.query.to)).content as PlanContent)
+          : (await live(ctx.plan.id)).content;
+      const pack = deps.packs.get(ctx.plan.packId, ctx.plan.packVersion);
+      const settings = await getOrgSettings(db, ctx.plan.orgId);
+      // The comparison shows text from both versions, so its banner covers everything in either.
+      const overall = highestMarking(settings.markings, [...planMarkingIds(from), ...planMarkingIds(to)]);
+      return { ...comparePlanContent(from, to, { formats: pack?.orders.numbering }), overallMarking: overall.id };
+    },
+  );
 
   app.post<SnapParams>('/api/plans/:id/snapshots/:sid/restore', async (req) => {
     const ctx = await requirePlan(db, req, req.params.id, 'plan.restore');

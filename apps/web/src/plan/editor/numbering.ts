@@ -1,4 +1,4 @@
-import { type LevelFormat, numberParagraphs } from '@openopord/domain';
+import { type LevelFormat, numberParagraphs, parseReleasability } from '@openopord/domain';
 import { Extension } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -6,8 +6,8 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 export interface NumberingOptions {
   formats: readonly LevelFormat[];
-  /** The portion mark for a heading's marking id, for example "(U)"; empty when unmarked. */
-  portion: (markingId: string | null) => string;
+  /** The portion mark for a heading's marking and releasability, for example "(U//REL TO COALITION)". */
+  portion: (markingId: string | null, releasability: readonly string[]) => string;
 }
 
 export const numberingKey = new PluginKey<DecorationSet>('orderNumbering');
@@ -27,7 +27,10 @@ function decorate(doc: PmNode, options: NumberingOptions): DecorationSet {
       Decoration.node(pos, pos + node.nodeSize, {
         'data-number': numbers[i]?.label ?? '',
         'data-underline': String(numbers[i]?.underline ?? false),
-        'data-portion': options.portion((node.attrs.marking as string | null) ?? null),
+        'data-portion': options.portion(
+          (node.attrs.marking as string | null) ?? null,
+          parseReleasability(node.attrs.releasability),
+        ),
       }),
     ),
   );

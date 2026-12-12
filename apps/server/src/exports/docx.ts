@@ -1,7 +1,7 @@
 /**
  * Order product → DOCX (docx library), with the marking banner in every page header and footer and page numbers.
  */
-import type { TextRun as ModelRun, OrderBlock } from '@openopord/domain';
+import type { CardLines, TextRun as ModelRun, OrderBlock } from '@openopord/domain';
 import {
   AlignmentType,
   BorderStyle,
@@ -42,13 +42,9 @@ function runs(list: readonly ModelRun[]): TextRun[] {
   );
 }
 
-function cardParagraphs(
-  lines: { title: string; marking: string | null; details: { label: string; value: string }[] },
-  p: OrderProduct,
-  indent: number,
-): Paragraph[] {
+function cardParagraphs(lines: CardLines, p: OrderProduct, indent: number): Paragraph[] {
   const border = { style: BorderStyle.SINGLE, size: 4, color: '555555', space: 2 };
-  const pm = p.portion(lines.marking);
+  const pm = p.portion(lines.marking, lines.releasability);
   return [
     new Paragraph({
       indent: { left: indent },
@@ -75,7 +71,7 @@ function blocks(list: readonly OrderBlock[], p: OrderProduct, indent = 0): Parag
     switch (b.kind) {
       case 'heading': {
         level = b.level;
-        const pm = p.portion(b.marking);
+        const pm = p.portion(b.marking, b.releasability);
         out.push(
           new Paragraph({
             indent: { left: indent + (b.level - 1) * INDENT_PER_LEVEL },

@@ -1,7 +1,7 @@
 /**
  * Order product → self-contained HTML (no scripts, no external resources). Used for the PDF and for previews.
  */
-import type { OrderBlock, TextRun } from '@openopord/domain';
+import type { CardLines, OrderBlock, TextRun } from '@openopord/domain';
 import type { OrderProduct } from './product';
 
 export function esc(value: string): string {
@@ -31,7 +31,7 @@ function block(b: OrderBlock, p: OrderProduct): string {
     case 'heading': {
       const level = Math.min(Math.max(b.level, 1), 5);
       const num = b.number ? `<span class="num${b.underline ? ' u' : ''}">${esc(b.number)}</span> ` : '';
-      const pm = p.portion(b.marking);
+      const pm = p.portion(b.marking, b.releasability);
       return `<p class="h h${level}">${num}${pm ? `${esc(pm)} ` : ''}<span class="ht">${runs(b.runs)}</span></p>`;
     }
     case 'paragraph':
@@ -51,11 +51,8 @@ function block(b: OrderBlock, p: OrderProduct): string {
   }
 }
 
-function cardHtml(
-  lines: { title: string; marking: string | null; details: { label: string; value: string }[] },
-  p: OrderProduct,
-) {
-  const pm = p.portion(lines.marking);
+function cardHtml(lines: CardLines, p: OrderProduct) {
+  const pm = p.portion(lines.marking, lines.releasability);
   const details = lines.details
     .map((d) => `<div class="d"><span class="dl">${esc(d.label)}:</span> ${esc(d.value)}</div>`)
     .join('');

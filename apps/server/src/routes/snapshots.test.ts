@@ -183,3 +183,39 @@ describe('restoring under a lower marking ceiling', () => {
     }
   });
 });
+
+describe('comparing versions under the banner', () => {
+  it('reports the highest marking of both compared versions, so the screen banner covers what it shows', async () => {
+    // A marking above anything in the live plan, used only by an older version.
+    const settings = await getOrgSettings(t.db, t.demo.orgId);
+    const restricted = { ...settings.markings.markings[0], id: 'R', label: 'RESTRICTED', abbrev: 'R', rank: 9 };
+    const withR = {
+      ...settings,
+      markings: { ...settings.markings, markings: [...settings.markings.markings, restricted] },
+    };
+    await t.db.update(organizations).set({ settings: withR }).where(eq(organizations.id, t.demo.orgId));
+    try {
+      const doc = await loadDoc(t.store, t.demo.planId);
+      const card = readCards(doc).find((c) => c.title === 'Seize and hold OBJ BLUE' || c.title === 'Seize OBJ BLUE');
+      if (!card) throw new Error('no card');
+      const mark = async (marking: string | null) => {
+        const live = await loadDoc(t.store, t.demo.planId);
+        const sv = Y.encodeStateVector(live);
+        updateCard(live, card.id, { marking }, { userId: t.ids.planner as string });
+        await t.store.applyUpdate(t.demo.planId, Y.encodeStateAsUpdate(live, sv), {
+          userId: t.ids.planner as string,
+          name: 'p',
+        });
+      };
+      await mark('R');
+      const old = (await planner.post(`${planUrl()}/snapshots`, { label: 'Restricted' })).json();
+      await mark(card.marking ?? null);
+      const diff = (await planner.get(`${planUrl()}/compare?from=${old.id}`)).json();
+      expect(diff.overallMarking).toBe('R');
+      const same = (await planner.get(`${planUrl()}/compare?from=${old.id}&to=${old.id}`)).json();
+      expect(same.overallMarking).toBe('R');
+    } finally {
+      await t.db.update(organizations).set({ settings }).where(eq(organizations.id, t.demo.orgId));
+    }
+  });
+});

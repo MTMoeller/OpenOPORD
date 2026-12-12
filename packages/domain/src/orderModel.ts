@@ -4,6 +4,7 @@
  */
 import { CARD_TYPE_DEFS, cardSummary, fieldValueLabel, isCardType, type PackLists } from './cards';
 import { formatMgrs } from './grid';
+import { commonReleasability, parseReleasability } from './markings';
 import { DEFAULT_LEVEL_FORMATS, type LevelFormat, numberParagraphs } from './numbering';
 import type { CardData } from './planDoc';
 import { formatDtg } from './time';
@@ -34,6 +35,8 @@ export type OrderBlock =
       underline: boolean;
       runs: TextRun[];
       marking: string | null;
+      /** Releasability groups of the paragraph this heading starts. */
+      releasability: string[];
       sectionKey: string | null;
     }
   | { kind: 'paragraph'; runs: TextRun[] }
@@ -45,11 +48,14 @@ export interface OrderModel {
   blocks: OrderBlock[];
   /** Every marking in the document: section markings and the markings of embedded and listed Cards. */
   markingIds: (string | null)[];
+  /** The groups every portion of the document (paragraphs and shown Cards) is released to. */
+  releasableTo: string[];
 }
 
 export interface CardLines {
   title: string;
   marking: string | null;
+  releasability: string[];
   details: { label: string; value: string }[];
 }
 
@@ -110,7 +116,31 @@ export function cardLines(
       if (value) details.push({ label: field.label, value });
     }
   }
-  return { title: card.title || cardSummary(card, lists) || '(untitled Card)', marking: card.marking, details };
+  return {
+    title: card.title || cardSummary(card, lists) || '(untitled Card)',
+    marking: card.marking,
+    releasability: parseReleasability(card.releasability),
+    details,
+  };
+}
+
+/**
+ * The Cards that `cardLines` names by title through reference fields. Their titles appear in the product, so their
+ * markings count toward its banner.
+ */
+export function referencedCards(card: CardData, cardsById: ReadonlyMap<string, CardData>): CardData[] {
+  if (!isCardType(card.type)) return [];
+  const out: CardData[] = [];
+  for (const field of CARD_TYPE_DEFS[card.type].fields) {
+    const raw = card.fields[field.key];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const ids = field.kind === 'cardRef' ? [raw] : field.kind === 'cardRefs' && Array.isArray(raw) ? raw : [];
+    for (const id of ids) {
+      const ref = cardsById.get(String(id));
+      if (ref) out.push(ref);
+    }
+  }
+  return out;
 }
 
 /** Text runs of a node's inline content (text with marks and hard breaks). */
@@ -170,13 +200,25 @@ export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOr
   const numbers = numberParagraphs(headingLevels, formats);
   let headingIndex = 0;
   const markingIds: (string | null)[] = [];
+  const portions: string[][] = [];
+  /** A shown Card counts with the Cards its lines name by title. */
+  const countCard = (card: CardData) => {
+    markingIds.push(card.marking);
+    portions.push(parseReleasability(card.releasability));
+    for (const ref of referencedCards(card, cardsById)) {
+      if (ref.marking) markingIds.push(ref.marking);
+      portions.push(parseReleasability(ref.releasability));
+    }
+  };
 
   const convert = (node: PmNode): OrderBlock | null => {
     switch (node.type) {
       case 'orderHeading': {
         const n = numbers[headingIndex++] ?? { label: '', underline: false };
         const marking = (node.attrs?.marking as string | null | undefined) ?? null;
+        const releasability = parseReleasability(node.attrs?.releasability);
         markingIds.push(marking);
+        portions.push(releasability);
         return {
           kind: 'heading',
           level: Number(node.attrs?.level ?? 1),
@@ -184,6 +226,7 @@ export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOr
           underline: n.underline,
           runs: runsOf(node.content),
           marking,
+          releasability,
           sectionKey: (node.attrs?.sectionKey as string | null | undefined) ?? null,
         };
       }
@@ -201,7 +244,7 @@ export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOr
       case 'cardEmbed': {
         const cardId = String(node.attrs?.cardId ?? '');
         const card = cardsById.get(cardId) ?? null;
-        if (card) markingIds.push(card.marking);
+        if (card) countCard(card);
         return { kind: 'card', cardId, card, lines: card ? cardLines(card, cardsById, timeZone, options.lists) : null };
       }
       case 'cardList': {
@@ -211,7 +254,7 @@ export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOr
           filterValue: (node.attrs?.filterValue as string | null | undefined) ?? null,
         };
         const cards = sortCardsForList(options.cards.filter((c) => cardMatchesList(c, filter)));
-        for (const c of cards) markingIds.push(c.marking);
+        for (const c of cards) countCard(c);
         return {
           kind: 'cardList',
           cardType: filter.cardType,
@@ -225,7 +268,7 @@ export function buildOrderModel(doc: PmNode | null | undefined, options: BuildOr
   };
 
   const blocks = top.map(convert).filter((b): b is OrderBlock => b !== null);
-  return { blocks, markingIds };
+  return { blocks, markingIds, releasableTo: commonReleasability(portions) };
 }
 
 /** Section labels ("3.a. Concept of operations") for each top-level node index, for usage panels. */

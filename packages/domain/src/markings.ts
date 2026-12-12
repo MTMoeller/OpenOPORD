@@ -122,6 +122,55 @@ export function bannerText(def: MarkingDef, releasabilityLabels: readonly string
   return `${def.label}//${releasabilityLabels.join(', ')}`;
 }
 
+/**
+ * A releasability list: an order heading stores it as one attribute of comma-separated group ids, a Card as an
+ * array. Blank and repeated ids are dropped.
+ */
+export function parseReleasability(value: unknown): string[] {
+  const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  const ids = items.filter((v): v is string => typeof v === 'string').map((v) => v.trim());
+  return [...new Set(ids.filter(Boolean))];
+}
+
+/** The attribute value an order heading stores for its releasability: null when it is released to nobody. */
+export function formatReleasability(groups: readonly string[]): string | null {
+  const ids = parseReleasability([...groups]);
+  return ids.length > 0 ? ids.join(',') : null;
+}
+
+/**
+ * The groups a product may be released to: those that every portion in it (each paragraph and each Card it shows)
+ * is released to. A product with no portions is released to nobody.
+ */
+export function commonReleasability(portions: readonly (readonly string[])[]): string[] {
+  const [first, ...rest] = portions;
+  if (!first) return [];
+  return parseReleasability([...first]).filter((id) => rest.every((p) => p.includes(id)));
+}
+
+/** Banner labels for releasability groups, in the order the settings list them; unknown ids show as they are. */
+export function releasabilityLabels(settings: MarkingSettings, ids: readonly string[]): string[] {
+  const known = settings.releasability.filter((g) => ids.includes(g.id)).map((g) => g.label);
+  const unknown = ids.filter((id) => !settings.releasability.some((g) => g.id === id));
+  return [...known, ...unknown];
+}
+
+/**
+ * The portion mark for a marking id and releasability: "(CUI)", "(CUI//REL TO COALITION)", or "(REL TO COALITION)"
+ * for unmarked content that is released. Empty when neither is set; an unknown marking id shows as it is.
+ */
+export function portionMarkFor(
+  settings: MarkingSettings,
+  markingId: string | null | undefined,
+  releasability: readonly string[] = [],
+): string {
+  const def = markingId ? settings.markings.find((m) => m.id === markingId) : undefined;
+  const parts = [def ? def.abbrev : markingId, releasabilityLabels(settings, releasability).join(', ')].filter(
+    (part): part is string => Boolean(part),
+  );
+  return parts.length > 0 ? `(${parts.join('//')})` : '';
+}
+
 /** Items visible to a partner are those whose releasability includes the partner's group. */
 export function isReleasableTo(releasability: readonly string[] | null | undefined, group: string): boolean {
   return (releasability ?? []).includes(group);

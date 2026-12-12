@@ -123,9 +123,51 @@ describe('paragraph numbering in the order model', () => {
         { text: 'statement', italic: true, underline: true },
       ],
       marking: 'CUI',
+      releasability: [],
       sectionKey: 'mission',
     });
     expect(model.markingIds).toEqual(['CUI']);
+  });
+
+  it('keeps each paragraph’s releasability and releases the document only as far as every portion allows', () => {
+    const released = { ...seize, releasability: ['COALITION'] };
+    const model = buildOrderModel(
+      doc(
+        heading(1, 'Situation', { marking: 'CUI', releasability: 'COALITION,NATO' }),
+        paragraph('Text under the heading belongs to its portion.'),
+        heading(1, 'Mission', { marking: 'CUI', releasability: 'COALITION' }),
+        { type: 'cardEmbed', attrs: { cardId: 't1' } },
+      ),
+      { cards: [unit, objective, released] },
+    );
+    const first = model.blocks[0];
+    expect(first?.kind === 'heading' && first.releasability).toEqual(['COALITION', 'NATO']);
+    const embedded = model.blocks[3];
+    expect(embedded?.kind === 'card' && embedded.lines?.releasability).toEqual(['COALITION']);
+    // The Task names the Unit and the Location, which are not released: their titles are in the product too.
+    expect(model.releasableTo).toEqual([]);
+
+    const all = [
+      { ...unit, releasability: ['COALITION'] },
+      { ...objective, releasability: ['COALITION', 'NATO'] },
+      released,
+    ];
+    expect(
+      buildOrderModel(
+        doc(
+          heading(1, 'Situation', { releasability: 'COALITION,NATO' }),
+          heading(1, 'Mission', { releasability: 'COALITION' }),
+          { type: 'cardEmbed', attrs: { cardId: 't1' } },
+        ),
+        { cards: all },
+      ).releasableTo,
+    ).toEqual(['COALITION']);
+    // One paragraph that is not released keeps the whole document from its groups.
+    expect(
+      buildOrderModel(doc(heading(1, 'Situation', { releasability: 'COALITION' }), heading(1, 'Mission')), {
+        cards: all,
+      }).releasableTo,
+    ).toEqual([]);
   });
 });
 
@@ -149,6 +191,20 @@ describe('Cards in the order model', () => {
       { label: 'Status', value: 'In progress' },
     ]);
     expect(model.markingIds).toEqual(['CUI']);
+  });
+
+  it('counts the markings of Cards that an embedded or listed Card names by reference', () => {
+    // The Task's "Who" line prints the Unit's title, so the Unit's marking must reach the banner.
+    const markedUnit = { ...unit, marking: 'CUI' };
+    const plainTask = { ...seize, marking: 'U' };
+    const set = [markedUnit, objective, plainTask, screen, rollover];
+    const embed = buildOrderModel(doc({ type: 'cardEmbed', attrs: { cardId: 't1' } }), { cards: set });
+    const list = buildOrderModel(
+      doc({ type: 'cardList', attrs: { cardType: 'Task', filterField: null, filterValue: null } }),
+      { cards: set },
+    );
+    expect(highestMarking(DEFAULT_MARKING_SETTINGS, embed.markingIds).id).toBe('CUI');
+    expect(highestMarking(DEFAULT_MARKING_SETTINGS, list.markingIds).id).toBe('CUI');
   });
 
   it('shows the edited Card everywhere it is embedded', () => {

@@ -4,10 +4,14 @@ import {
   type CardType,
   createThread,
   type DocumentMeta,
+  formatReleasability,
   fragmentName,
   isCardType,
   PHASE1_CARD_TYPES,
+  parseReleasability,
   portionMark,
+  portionMarkFor,
+  releasabilityLabels,
 } from '@openopord/domain';
 import { orderEditorExtensions } from '@openopord/editor-schema';
 import { Button, Dialog, DialogActions, SelectField, TextField } from '@openopord/ui';
@@ -39,11 +43,7 @@ export function useOrderEditor(meta: DocumentMeta, editable: boolean): Editor | 
         ...orderEditorExtensions({ cardEmbed: CardEmbedNode, cardList: CardListNode }),
         OrderNumbering.configure({
           formats,
-          portion: (id) => {
-            if (!id) return '';
-            const def = settings.markings.find((m) => m.id === id);
-            return def ? portionMark(def) : `(${id})`;
-          },
+          portion: (id, releasability) => portionMarkFor(settings, id, releasability),
         }),
         Collaboration.configure({ document: doc, field: fragmentName(meta.id) }),
         CollaborationCaret.configure({ provider, user: { id: user.id, name: user.name, color: user.color } }),
@@ -75,6 +75,7 @@ export function useCurrentSection(editor: Editor | null) {
         title: heading.node.textContent,
         level: Number(heading.node.attrs.level ?? 1),
         marking: (heading.node.attrs.marking as string | null) ?? null,
+        releasability: (heading.node.attrs.releasability as string | null) ?? null,
         prompt: (heading.node.attrs.prompt as string | null) ?? null,
       };
     },
@@ -165,7 +166,7 @@ export function EditorToolbar({
       quote: e.state.doc.textBetween(e.state.selection.from, e.state.selection.to, ' ').slice(0, 200),
     }),
   });
-  const [dialog, setDialog] = useState<'card' | 'list' | 'comment' | null>(null);
+  const [dialog, setDialog] = useState<'card' | 'list' | 'comment' | 'releasability' | null>(null);
   const markingOptions = allowedMarkings(settings).map((m) => ({ value: m.id, label: `${portionMark(m)} ${m.label}` }));
   // A marking set before the highest allowed marking was lowered stays visible instead of showing as another value.
   if (section?.marking && !markingOptions.some((o) => o.value === section.marking)) {
@@ -258,6 +259,13 @@ export function EditorToolbar({
               placeholder="Paragraph unmarked"
             />
           ) : null}
+          {section ? (
+            <Button size="sm" variant="secondary" onClick={() => setDialog('releasability')}>
+              {section.releasability
+                ? releasabilityLabels(settings, parseReleasability(section.releasability)).join(', ')
+                : 'Not releasable'}
+            </Button>
+          ) : null}
           <Button size="sm" onClick={() => setDialog('card')}>
             Insert Card
           </Button>
@@ -270,6 +278,14 @@ export function EditorToolbar({
         <Button size="sm" onClick={() => setDialog('comment')} disabled={state.empty}>
           Comment
         </Button>
+      ) : null}
+      {dialog === 'releasability' && section ? (
+        <ReleasabilityDialog
+          title={section.title}
+          value={parseReleasability(section.releasability)}
+          onChange={(groups) => setHeadingAttr('releasability', formatReleasability(groups))}
+          onClose={() => setDialog(null)}
+        />
       ) : null}
       {dialog === 'card' ? <InsertCardDialog editor={editor} onClose={() => setDialog(null)} /> : null}
       {dialog === 'list' ? <InsertListDialog editor={editor} onClose={() => setDialog(null)} /> : null}
@@ -296,6 +312,55 @@ export function EditorToolbar({
         </Dialog>
       ) : null}
     </div>
+  );
+}
+
+/** The groups a paragraph is released to, from the organization's releasability list (as on Cards). */
+function ReleasabilityDialog({
+  title,
+  value,
+  onChange,
+  onClose,
+}: {
+  title: string;
+  value: readonly string[];
+  onChange: (groups: string[]) => void;
+  onClose: () => void;
+}) {
+  const { settings } = usePlan();
+  // Groups no longer configured stay listed while the paragraph still names them, so they can be removed.
+  const groups = [
+    ...settings.releasability,
+    ...value
+      .filter((id) => !settings.releasability.some((g) => g.id === id))
+      .map((id) => ({ id, label: `${id} (no longer configured)` })),
+  ];
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="Releasability"
+      description={`Who “${title || 'this paragraph'}” may be released to. An order is released to a group only when every paragraph and Card in it is.`}
+    >
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">Releasable to</legend>
+        {groups.length === 0 ? <p className="text-sm text-muted">No groups configured.</p> : null}
+        {groups.map((g) => (
+          <label key={g.id} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4 accent-accent"
+              checked={value.includes(g.id)}
+              onChange={(e) => onChange(e.target.checked ? [...value, g.id] : value.filter((id) => id !== g.id))}
+            />
+            {g.label}
+          </label>
+        ))}
+      </fieldset>
+      <DialogActions>
+        <Button onClick={onClose}>Done</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 

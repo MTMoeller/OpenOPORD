@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   allowedMarkings,
   bannerText,
+  commonReleasability,
   DEFAULT_MARKING_SETTINGS,
+  formatReleasability,
   highestMarking,
   isAllowedMarking,
   isReleasableTo,
   type MarkingSettings,
+  parseReleasability,
   portionMark,
+  portionMarkFor,
+  releasabilityLabels,
   screenMarking,
   systemMarking,
   validateMarkingSettings,
@@ -93,6 +98,39 @@ describe('releasability', () => {
     expect(isReleasableTo([], 'COALITION')).toBe(false);
     expect(isReleasableTo(null, 'COALITION')).toBe(false);
     expect(isReleasableTo(['OTHER'], 'COALITION')).toBe(false);
+  });
+
+  it('stores a paragraph’s groups as one attribute and reads them back', () => {
+    expect(formatReleasability(['COALITION', 'NATO'])).toBe('COALITION,NATO');
+    expect(formatReleasability([])).toBeNull();
+    expect(parseReleasability('COALITION, NATO,,COALITION')).toEqual(['COALITION', 'NATO']);
+    expect(parseReleasability(['COALITION', 3, ''])).toEqual(['COALITION']);
+    expect(parseReleasability(null)).toEqual([]);
+    expect(parseReleasability(undefined)).toEqual([]);
+  });
+
+  it('releases a product only to the groups every portion is released to', () => {
+    expect(commonReleasability([['COALITION', 'NATO'], ['NATO', 'COALITION'], ['COALITION']])).toEqual(['COALITION']);
+    expect(commonReleasability([['COALITION'], []])).toEqual([]);
+    // Nothing to release is released to nobody.
+    expect(commonReleasability([])).toEqual([]);
+  });
+
+  it('labels groups from the settings and keeps unknown ids visible', () => {
+    const two: MarkingSettings = {
+      ...settings,
+      releasability: [...settings.releasability, { id: 'NATO', label: 'REL TO NATO' }],
+    };
+    expect(releasabilityLabels(two, ['NATO', 'COALITION'])).toEqual(['REL TO COALITION', 'REL TO NATO']);
+    expect(releasabilityLabels(two, ['GONE'])).toEqual(['GONE']);
+  });
+
+  it('adds releasability to portion marks', () => {
+    expect(portionMarkFor(settings, 'CUI')).toBe('(CUI)');
+    expect(portionMarkFor(settings, 'CUI', ['COALITION'])).toBe('(CUI//REL TO COALITION)');
+    expect(portionMarkFor(settings, null, ['COALITION'])).toBe('(REL TO COALITION)');
+    expect(portionMarkFor(settings, null)).toBe('');
+    expect(portionMarkFor(settings, 'GONE')).toBe('(GONE)');
   });
 });
 

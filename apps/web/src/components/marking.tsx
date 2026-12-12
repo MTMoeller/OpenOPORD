@@ -1,7 +1,7 @@
 import { bannerText, DEFAULT_MARKING_SETTINGS, type MarkingDef, screenMarking, systemMarking } from '@openopord/domain';
 import { Banner } from '@openopord/ui';
 import { useQuery } from '@tanstack/react-query';
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { configQuery, meQuery } from '../api/queries';
 
 /** What the current screen shows: the markings of its content and any releasability caveat. */
@@ -10,23 +10,37 @@ export interface ScreenContent {
   releasabilityLabels?: readonly string[];
 }
 
-const SetContent = createContext<(content: ScreenContent | null) => void>(() => {});
+const SetContent = createContext<(key: string, content: ScreenContent | null) => void>(() => {});
 
 /**
  * Holds the banner for every screen: the system marking, raised to the highest marking of the content on screen
- * (SPEC section 3, item 1). Renders the banner at the top and the bottom.
+ * (SPEC section 3, item 1). Several parts of a screen can report content (the plan, a comparison of old versions);
+ * the banner covers all of them. Renders the banner at the top and the bottom.
  */
 export function MarkingFrame({ children }: { children: ReactNode }) {
-  const [content, setContent] = useState<ScreenContent | null>(null);
+  const [contents, setContents] = useState<ReadonlyMap<string, ScreenContent>>(() => new Map());
+  const setContent = useCallback((key: string, content: ScreenContent | null) => {
+    setContents((prev) => {
+      const next = new Map(prev);
+      if (content) next.set(key, content);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
   const config = useQuery(configQuery);
   const me = useQuery(meQuery);
 
+  const markingIds = useMemo(() => [...contents.values()].flatMap((c) => c.markingIds), [contents]);
+  const labels = useMemo(
+    () => [...new Set([...contents.values()].flatMap((c) => c.releasabilityLabels ?? []))],
+    [contents],
+  );
   const def: MarkingDef = useMemo(() => {
     const settings = me.data?.markings;
-    if (settings) return screenMarking(settings, content?.markingIds ?? []);
+    if (settings) return screenMarking(settings, markingIds);
     return config.data?.systemMarking ?? systemMarking(DEFAULT_MARKING_SETTINGS);
-  }, [me.data, config.data, content]);
-  const text = bannerText(def, content?.releasabilityLabels ?? []);
+  }, [me.data, config.data, markingIds]);
+  const text = bannerText(def, labels);
 
   return (
     <SetContent.Provider value={setContent}>
@@ -48,10 +62,11 @@ export function MarkingFrame({ children }: { children: ReactNode }) {
 /** Raises the screen banner to the content's highest marking while the calling component is shown. */
 export function useScreenContent(content: ScreenContent | null): void {
   const set = useContext(SetContent);
+  const id = useId();
   const key = content ? `${content.markingIds.join('|')}#${(content.releasabilityLabels ?? []).join('|')}` : '';
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key captures the content.
   useEffect(() => {
-    set(content);
-    return () => set(null);
-  }, [set, key]);
+    set(id, content);
+    return () => set(id, null);
+  }, [set, id, key]);
 }

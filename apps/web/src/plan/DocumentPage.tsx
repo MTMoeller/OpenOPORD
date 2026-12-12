@@ -1,13 +1,15 @@
 import {
+  bannerText,
   buildOrderModel,
   canEditDocumentBody,
   canPlan,
   type DocumentMeta,
   fragmentName,
-  highestMarking,
   type PlanRole,
   portionMark,
   readCards,
+  releasabilityLabels,
+  screenMarking,
 } from '@openopord/domain';
 import { fragmentToJson } from '@openopord/editor-schema';
 import { Alert, Badge, Button, Dialog, DialogActions, EmptyState } from '@openopord/ui';
@@ -148,26 +150,33 @@ function DocumentEditorPage({ meta }: { meta: DocumentMeta }) {
   );
 }
 
-/** The highest marking in this document: section markings and embedded or listed Cards. */
+/**
+ * The banner this document's exports carry: its highest marking, never below the system marking, and the groups
+ * every paragraph and Card in it is released to.
+ */
 function DocumentMarking({ documentId }: { documentId: string }) {
   const { doc, settings, pack } = usePlan();
   const v = useYVersion(doc, ['cards', fragmentName(documentId)]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: v signals changes inside doc.
-  const marking = useMemo(() => {
+  const { marking, labels } = useMemo(() => {
     const model = buildOrderModel(fragmentToJson(doc.getXmlFragment(fragmentName(documentId))) as never, {
       cards: readCards(doc),
       formats: pack.orders.numbering,
     });
-    return highestMarking(settings, model.markingIds);
+    return {
+      marking: screenMarking(settings, model.markingIds),
+      labels: releasabilityLabels(settings, model.releasableTo),
+    };
   }, [doc, documentId, v, settings, pack]);
   return (
     <span
       className="rounded px-1.5 py-px text-xs font-bold"
       style={{ background: marking.bannerColor, color: marking.textColor }}
-      title="The highest marking in this document; its exports carry this banner."
+      title="The highest marking in this document, never below the system marking, and the groups every part of it is released to; its exports carry this banner."
     >
       <span className="sr-only">Document marking: </span>
-      {marking.label === marking.abbrev ? marking.label : `${marking.label} ${portionMark(marking)}`}
+      {bannerText(marking, labels)}
+      {marking.label === marking.abbrev ? '' : ` ${portionMark(marking)}`}
     </span>
   );
 }
