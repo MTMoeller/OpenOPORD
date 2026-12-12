@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { newPerson, openPlan, waitLive } from './support/helpers';
+import { expectAccessible, newPerson, openPlan, waitLive } from './support/helpers';
 
 async function openOrder(page: Page): Promise<void> {
   const planId = await openPlan(page);
@@ -68,6 +68,38 @@ test('editing a Task updates every place the order shows it', async ({ browser }
   await expect(commander.getByRole('button', { name: /Seize and hold OBJ BLUE/ })).toHaveCount(1);
   await planner.context().close();
   await commander.context().close();
+});
+
+test('the Cards screen filters by type, marks a Card and shows where it is used', async ({ browser }) => {
+  const planner = await newPerson(browser, 'planner');
+  const planId = await openPlan(planner);
+  await planner.goto(`/plans/${planId}/cards`);
+  await waitLive(planner);
+
+  // The type filter lists only Tasks, as many as its option counts.
+  const type = planner.getByLabel('Type');
+  await type.selectOption('Task');
+  const count = Number(/\((\d+)\)/.exec((await type.locator('option:checked').textContent()) ?? '')?.[1]);
+  expect(count).toBeGreaterThan(0);
+  const list = planner.getByRole('list', { name: 'Cards' });
+  await expect(list.getByRole('listitem')).toHaveCount(count);
+
+  await list.getByRole('button', { name: /Seize OBJ BLUE/ }).click();
+  const details = planner.getByRole('region', { name: 'Card details' });
+  const panel = details.locator('[data-card-panel]');
+  // The usage panel names the order that embeds the Card.
+  const usedIn = details.getByRole('region', { name: 'Used in' });
+  await expect(usedIn).toContainText('(embedded)');
+  await expect(usedIn.getByRole('link', { name: 'Operation order' }).first()).toBeVisible();
+
+  // The marking select offers the organization's markings; the badge shows the portion marking.
+  const marking = panel.getByLabel('Marking');
+  await marking.selectOption('CUI');
+  await expect(panel.getByText('(CUI)', { exact: true })).toBeVisible();
+  await expectAccessible(planner);
+  await marking.selectOption('U');
+  await expect(panel.getByText('(U)', { exact: true })).toBeVisible();
+  await planner.context().close();
 });
 
 test('the process tracker assigns steps and shares their status', async ({ browser }) => {
