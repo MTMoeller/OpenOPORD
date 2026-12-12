@@ -7,24 +7,27 @@ Open-source, self-hosted operational planning workspace. Staffs plan operations 
 
 # Commands (created in Phase 0; keep this list accurate)
 - Install: `pnpm install`
-- Develop: `pnpm dev`
-- Full stack in Docker: `docker compose up --build`; with a local model: `docker compose --profile local-ai up --build`
+- Develop: `cp .env.development.example .env.development` once, Postgres via `docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d db`, then `pnpm dev` (web 5173, API 3000, collab 3001)
+- Full stack in Docker: `docker compose up --build` (http://localhost:8080); behind a TLS-inspecting proxy add `-f docker/compose.build-ca.yml` with `BUILD_CA_FILE`. The `local-ai` profile arrives in Phase 6.
 - Typecheck: `pnpm typecheck`
-- Lint: `pnpm lint`
+- Lint: `pnpm lint` (`pnpm format` fixes formatting)
 - Unit tests: `pnpm test`; one file: `pnpm vitest run path/to/file.test.ts`
-- End-to-end tests: `pnpm e2e`
-- AI evaluations: `pnpm eval` (fake provider by default)
+- End-to-end tests: `pnpm e2e` (starts its own servers on 3110/3111/5190 and recreates the `openopord_e2e` database); against a running stack: `E2E_BASE_URL=http://localhost:8080 pnpm e2e`
+- AI evaluations: `pnpm eval` (fake provider by default) arrives in Phase 4.
 - Database: `pnpm db:migrate`; demo data: `pnpm db:seed`
 
 # Layout
 - `apps/web`: React front end, installable and offline-capable
 - `apps/server`: REST API, auth, exports
 - `apps/collab`: real-time collaboration server
-- `apps/ai`: AI gateway, retrieval, agents and the MCP server
+- `apps/ai`: AI gateway, retrieval, agents and the MCP server (Phase 4)
 - `packages/domain`: plan model, Card types and pure planning logic, no I/O
 - `packages/doctrine`: doctrine pack schema, loader and shipped packs
+- `packages/db`: Drizzle schema, SQL migrations, in-memory Postgres (PGlite) for tests
+- `packages/editor-schema`: the order editor's document schema, shared by the browser and the servers
 - `packages/ui`: shared components
-- `evals/`: sample plans and expected results for AI features
+- `e2e/`: Playwright end-to-end suites and their support files
+- `evals/`: sample plans and expected results for AI features (Phase 4)
 
 # Rules
 - Planning logic (reverse-planning times, numbering, FRAGO diffs, risk levels, COA scores, deconfliction, logistics math) lives in `packages/domain` as pure functions with unit tests.
@@ -46,4 +49,12 @@ Open-source, self-hosted operational planning workspace. Staffs plan operations 
 - Update `docs/PROGRESS.md`: what changed, what's next, open questions.
 
 # Gotchas
-- (Add anything you have had to correct twice.)
+- Turborepo runs in loose env mode, so tasks see your shell's variables. The dev servers and the db/seed scripts also read `.env.development` (`--env-file-if-exists`); variables already set win. Docker Compose reads `.env`.
+- The web app is served with a strict CSP (no eval). Zod's JIT probes eval, so `apps/web/src/main.tsx` imports `./zodConfig` first; keep it first. Check new libraries for eval or inline scripts in the Docker stack, not only under Vite.
+- The bundled API server finds packs and migrations through `PACKS_DIR` and `MIGRATIONS_DIR`; its Docker image sets both. Running `apps/server/dist/` elsewhere needs them too.
+- The collab server ends a session with a WebSocket close reason starting `forbidden:` or `access-changed:`; `apps/web/src/plan/session.tsx` matches those prefixes and starts a fresh session, dropping refused local edits. Change both sides together.
+- Pack shares are stored as rounded thirds (0.3333333333); `reversePlanning.ts` floors with a small tolerance. Don't compare shares exactly.
+- `position: sticky` stops working inside an ancestor with `overflow: hidden` (this broke the editor toolbar).
+- Icon-only buttons: use an `aria-hidden` SVG and an `aria-label`. Text glyphs such as "1≡" fail axe's label-content-name-mismatch even when hidden.
+- The E2E web server runs Vite with `--bypass-lock`, because Vite 8 refuses a second dev server in the same project.
+- Scratch Playwright scripts outside the repo: CommonJS (`.cjs`) with `require('playwright')`; `AxeBuilder` needs a page from `browser.newContext()`.

@@ -48,16 +48,30 @@ flowchart LR
      checks the action against the role matrix in `packages/domain/src/roles.ts`.
   2. Collaboration: the browser asks the server for a collaboration token (HMAC-signed, 5 minutes, bound to user and
      plan). The collab server verifies it and re-reads the role from Postgres. Observers connect read-only. Partners
-     are refused; they read a filtered, releasable-only REST view. Contributors and section leads connect with write
-     access, but every Yjs update they send is decoded in the `beforeSync` hook and checked against the write policy
-     (`packages/domain/src/updatePolicy.ts`): a contributor may write comment threads, documents and process steps
-     assigned to them, and the status of Tasks assigned to them; a section lead may also create Cards and edit Cards and
-     documents owned by their staff section. A forbidden update closes the connection with code 4403.
+     are refused; they read a filtered, releasable-only REST view. Every Yjs update from a writing role is decoded in
+     the `beforeSync` hook (live updates and sync step 2) and checked by `checkUpdate` in
+     `packages/domain/src/updatePolicy.ts`. For every writing role, a marking it sets on a Card or a paragraph must be
+     a marking the organization has, at or below the highest allowed marking. Contributors and section leads are also
+     held to the write policy: a contributor may write comment threads, documents and process steps assigned to them,
+     and the status of Tasks assigned to them; a section lead may also create Cards and edit Cards and documents owned
+     by their staff section. An update that cannot be traced to a location is refused. A forbidden update closes the
+     connection with code 4403 and a `forbidden:` reason; the browser starts a fresh session without its refused local
+     edits.
   3. AI gateway (phase 4): the same role and marking checks before any retrieval or tool call.
-- **Markings**: the organization's settings hold a ranked marking list, releasability groups and the system marking.
-  Cards and order paragraphs carry a marking; `highestMarking` in `packages/domain` rolls them up. The web shell draws
-  the system banner on every screen; each export carries the rolled-up marking of its contents in the header and
-  footer of every page. Unknown markings roll up as the highest known marking (fail safe).
+- **Markings**: the organization's settings hold a ranked marking list, releasability groups, the system marking and
+  the highest allowed marking (the ceiling).
+  - Cards and order paragraphs carry a marking; `highestMarking` in `packages/domain` rolls them up.
+  - Unknown markings roll up as the highest known marking (fail safe).
+  - The system marking is the floor of every banner: a screen shows the higher of the system marking and the highest
+    marking of the content on it (`screenMarking`). Each export carries the rolled-up marking of its contents in the
+    header and footer of every page.
+  - The ceiling is the highest marking content may carry; by default it is the highest configured marking. The system
+    marking cannot exceed it (`validateMarkingSettings`). The UI offers only markings up to the ceiling. The collab
+    server refuses an update that sets a higher or unknown marking, and the API refuses to restore a version that
+    carries one.
+  - Lowering the ceiling keeps markings that content already carries; the Card panel and the editor show them as "not
+    allowed". Splitting such a paragraph copies its marking to the new paragraph, which is refused like any other new
+    marking above the ceiling.
 - **Server-initiated changes** (seeding a plan, restoring a snapshot, later accepting Suggestions) go through the
   collab server's internal HTTP endpoints, protected by a shared secret, which apply them through a Hocuspocus direct
   connection. Connected browsers receive them like any other edit, and nothing overwrites a document that is loaded in
@@ -83,6 +97,28 @@ flowchart LR
 - Rejected: Better Auth (large surface, its own schema and default password hashing), Lucia (deprecated as a library
   in 2025), Auth.js (Next.js-centric).
 - Org admins manage the organization but get no plan content unless they also hold a unit role (least privilege).
+
+## Deployment
+
+- Docker Compose runs four services: `web` (nginx serving the built app), `server`, `collab` and `db` (Postgres 16
+  with pgvector), plus a one-shot `init-secrets` job. Only `web` publishes a port (8080); nginx proxies `/api` to the
+  server and `/collab` to the collaboration server.
+- nginx sends a strict Content Security Policy (no inline scripts, no `eval`), `X-Frame-Options: DENY`, `nosniff` and a
+  referrer policy. Zod 4 probes `eval` for its JIT, so the web app turns that off before anything else loads
+  (`apps/web/src/zodConfig.ts`).
+- One Dockerfile builds all three images. The `server` image builds on the Playwright base image, because it renders
+  PDFs in headless Chromium; that image ships Node 24. The `collab` image, development and CI use Node 22. Both Node
+  images run as a non-root user. The server image finds packs and migrations through `PACKS_DIR` and
+  `MIGRATIONS_DIR`; the collaboration server needs neither.
+- `init-secrets` generates the collaboration secret on first start into a shared volume; both servers read it through
+  `COLLAB_SECRET_FILE`, so a first install needs no secret in `.env`. Setting `COLLAB_SECRET` overrides the file.
+- The server migrates the database on start (`MIGRATE_ON_START`) and seeds the demo organization when `SEED_DEMO=true`.
+  A real install sets `SEED_DEMO=false`; on an empty database the server then logs a one-time link (valid 7 days) that
+  creates the first admin account.
+- Builds behind a TLS-inspecting proxy pass its CA certificate as a build secret (`docker/compose.build-ca.yml`); the
+  images never keep it.
+- MinIO (S3-compatible storage) is deferred until attachments exist: exports live in Postgres, so a database backup
+  holds them.
 
 ## Exports
 
@@ -111,6 +147,8 @@ All times are stored in UTC. Each plan has an IANA time zone; the UI and exports
 
 - A very large plan (5,000 Cards, phase 6 target) loads as one document; we will measure and, if needed, split
   attachments and history out of it.
-- Fine-grained write checks cost one update decode per message from restricted roles; planners and commanders skip it.
+- Every update from a writing role costs one decode in the collab server (for the marking check, and for restricted
+  roles the write policy too), plus a read of the organization's marking settings, which is cached for 10 seconds.
+  Changing the ceiling therefore takes up to 10 seconds to reach connected sessions.
 - Readers always receive the whole plan document, so per-Card visibility below "the whole plan" exists only for partners,
   through REST.

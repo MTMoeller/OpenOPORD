@@ -5,57 +5,57 @@ Status: `[x]` done, `[~]` partly done (see PROGRESS.md), `[ ]` not started.
 
 ## Phase 0: Foundations
 
-- [ ] **0.1 Monorepo.** pnpm workspaces, Turborepo, TypeScript strict, Biome, Vitest, Playwright.
+- [x] **0.1 Monorepo.** pnpm workspaces, Turborepo, TypeScript strict, Biome, Vitest, Playwright.
   Check: `pnpm typecheck`, `pnpm lint`, `pnpm test` run green on a clean clone. Test: CI workflow.
-- [ ] **0.2 Database.** Drizzle schema for orgs, units, users, grants, identities, sessions, invites, password resets,
+- [x] **0.2 Database.** Drizzle schema for orgs, units, users, grants, identities, sessions, invites, password resets,
   plans, plan state, Card projection, snapshots, exports, activity; SQL migrations; append-only triggers.
   Check: `pnpm db:migrate` on an empty Postgres. Test: `packages/db/src/schema.test.ts` (migrations apply; UPDATE and
   DELETE on activity and snapshots are rejected).
-- [ ] **0.3 Roles and inheritance.** Role matrix and effective-role resolution as pure functions.
+- [x] **0.3 Roles and inheritance.** Role matrix and effective-role resolution as pure functions.
   Check: every role × action pair has an expected answer. Test: `packages/domain/src/roles.test.ts`.
-- [ ] **0.4 Markings.** Marking list, roll-up (unknown = highest), validation against the system marking.
+- [x] **0.4 Markings.** Marking list, roll-up (unknown = highest), validation against the system marking.
   Test: `packages/domain/src/markings.test.ts`.
-- [ ] **0.5 Auth: passwords and sessions.** argon2id, session cookie, logout, `GET /api/auth/me`.
+- [x] **0.5 Auth: passwords and sessions.** argon2id, session cookie, logout, `GET /api/auth/me`.
   Test: `apps/server/src/auth/auth.test.ts`.
-- [ ] **0.6 Invites and admin password reset.** Invite links with role and unit; reset links an admin hands over.
+- [x] **0.6 Invites and admin password reset.** Invite links with role and unit; reset links an admin hands over.
   Test: `apps/server/src/auth/invites.test.ts`.
-- [ ] **0.7 OIDC.** Authorization code with PKCE via openid-client; link identity on first login from an invite.
+- [x] **0.7 OIDC.** Authorization code with PKCE via openid-client; link identity on first login from an invite.
   Check: sign-in against a test identity provider. Test: `apps/server/src/auth/oidc.test.ts` (in-process provider).
-- [ ] **0.8 Organization admin API.** Units tree, members, grants, markings settings; each route enforces the matrix.
+- [x] **0.8 Organization admin API.** Units tree, members, grants, markings settings; each route enforces the matrix.
   Test: `apps/server/src/routes/permissions.test.ts` runs every role against every route.
-- [ ] **0.9 Activity log.** Append-only writes from every state-changing route; admin and plan views.
+- [x] **0.9 Activity log.** Append-only writes from every state-changing route; admin and plan views.
   Test: covered in route tests (each mutation writes one entry).
-- [ ] **0.10 Collaboration server.** Hocuspocus with token auth, role check, read-only observers, partner refusal,
+- [x] **0.10 Collaboration server.** Hocuspocus with token auth, role check, read-only observers, partner refusal,
   Postgres persistence. Test: `apps/collab/src/collab.test.ts` (real WebSocket clients).
-- [ ] **0.11 Web shell.** Login, invite, reset pages; banner top and bottom on every page; admin screens.
+- [x] **0.11 Web shell.** Login, invite, reset pages; banner top and bottom on every page; admin screens.
   Test: `e2e/foundation.spec.ts` (sign in, banner on every route, axe).
-- [ ] **0.12 Docker Compose and seed.** web (nginx), server, collab, Postgres with pgvector, optional MinIO; seed with a
+- [~] **0.12 Docker Compose and seed.** web (nginx), server, collab, Postgres with pgvector, optional MinIO; seed with a
   demo organization and operation. Check: `docker compose up --build` on a clean clone; demo admin signs in.
-- [ ] **0.13 Stop hook.** `.claude/settings.json` runs `pnpm typecheck` and blocks finishing while it fails.
+- [x] **0.13 Stop hook.** `.claude/settings.json` runs `pnpm typecheck` and blocks finishing while it fails.
 
 ## Phase 1: Plans and orders (first usable release)
 
-- [ ] **1.1 Doctrine pack schema and loader.** YAML packs validated by zod; the five shipped packs load.
+- [x] **1.1 Doctrine pack schema and loader.** YAML packs validated by zod; the five shipped packs load.
   Test: `packages/doctrine/src/loader.test.ts`.
-- [ ] **1.2 Reverse planning.** 1/3–2/3 rule (configurable) and step deadlines from pack shares.
+- [x] **1.2 Reverse planning.** 1/3–2/3 rule (configurable) and step deadlines from pack shares.
   Test: `packages/domain/src/reversePlanning.test.ts` (0800 → 1600 gives 1040).
-- [ ] **1.3 Plans API.** Create from a pack, list per unit, update key times and status, child plan link.
+- [x] **1.3 Plans API.** Create from a pack, list per unit, update key times and status, child plan link.
   Test: `apps/server/src/routes/plans.test.ts`.
-- [ ] **1.4 Plan document layout and Card schemas.** Yjs helpers, Card field schemas, MGRS validation.
+- [x] **1.4 Plan document layout and Card schemas.** Yjs helpers, Card field schemas, MGRS validation.
   Test: `packages/domain/src/planDoc.test.ts`, `cards.test.ts`.
-- [ ] **1.5 Update write policy.** Decode each update, map it to Cards, documents, threads and steps, allow or deny per
+- [x] **1.5 Update write policy.** Decode each update, map it to Cards, documents, threads and steps, allow or deny per
   role. Test: `packages/domain/src/updatePolicy.test.ts` and the collab test for a forbidden edit.
-- [ ] **1.6 Process tracker.** Pack steps with owner, due time (reverse planning) and status.
+- [x] **1.6 Process tracker.** Pack steps with owner, due time (reverse planning) and status.
   Test: E2E `e2e/plan.spec.ts`.
-- [ ] **1.7 Cards UI.** Lists by type, schema-driven editor, markings, usage panel. Test: `usage.test.ts`, E2E.
-- [ ] **1.8 Orders editor.** Tiptap with collaboration, presence, comments, templates from the pack, Card embeds and
+- [x] **1.7 Cards UI.** Lists by type, schema-driven editor, markings, usage panel. Test: `usage.test.ts`, E2E.
+- [x] **1.8 Orders editor.** Tiptap with collaboration, presence, comments, templates from the pack, Card embeds and
   filtered lists, automatic numbering, portion markings and roll-up. Tests: `numbering.test.ts`, `orderModel.test.ts`,
   E2E two browsers see each other's edits within 1 s; editing a Task updates every embed.
-- [ ] **1.9 Issue order.** Numbered snapshot, PDF and DOCX with banners and page numbers.
+- [x] **1.9 Issue order.** Numbered snapshot, PDF and DOCX with banners and page numbers.
   Test: `apps/server/src/exports/exports.test.ts` (banner = highest marking), E2E download.
-- [ ] **1.10 Version history.** Browse, compare, restore snapshots. Test: `apps/server/src/routes/snapshots.test.ts`.
-- [ ] **1.11 Partner view.** Read-only, releasable-only REST view of Cards. Test: `plans.test.ts`.
-- [ ] **1.12 Demo operation.** Seed an MDMP operation with Cards, an OPORD and annexes.
+- [x] **1.10 Version history.** Browse, compare, restore snapshots. Test: `apps/server/src/routes/snapshots.test.ts`.
+- [x] **1.11 Partner view.** Read-only, releasable-only REST view of Cards. Test: `plans.test.ts`.
+- [x] **1.12 Demo operation.** Seed an MDMP operation with Cards, an OPORD and annexes.
 
 ## Phase 2: Visual views
 
