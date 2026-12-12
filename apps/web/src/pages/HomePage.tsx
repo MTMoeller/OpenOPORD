@@ -1,4 +1,12 @@
-import { CreatePlanBody, fromZonedInput, isValidTimeZone, PLAN_TYPES, ROLE_LABELS, type Role } from '@openopord/domain';
+import {
+  CreatePlanBody,
+  fromZonedInput,
+  isPartnerPlanView,
+  isValidTimeZone,
+  PLAN_TYPES,
+  ROLE_LABELS,
+  type Role,
+} from '@openopord/domain';
 import {
   Alert,
   Badge,
@@ -16,7 +24,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useMemo, useState } from 'react';
 import { api, errorMessage, fieldErrors } from '../api/client';
 import { packsQuery, plansQuery, unitsQuery, useMe } from '../api/queries';
-import type { PlanView } from '../api/types';
+import type { AnyPlanView, PlanView } from '../api/types';
 import { Page } from '../components/AppLayout';
 import { dtg, PLAN_STATUS_LABELS, PLAN_TYPE_LABELS } from '../lib/format';
 import { creatableUnits, indent, unitTree } from '../lib/units';
@@ -29,7 +37,7 @@ export function HomePage() {
   const canCreate = useMemo(() => creatableUnits(units.data ?? [], me.grants).size > 0, [units.data, me.grants]);
 
   const byUnit = useMemo(() => {
-    const groups = new Map<string, PlanView[]>();
+    const groups = new Map<string, AnyPlanView[]>();
     for (const p of plans.data ?? []) {
       const list = groups.get(p.unitId) ?? [];
       list.push(p);
@@ -83,9 +91,11 @@ export function HomePage() {
                       </Badge>
                       <Badge tone="neutral">{ROLE_LABELS[p.myRole as Role] ?? p.myRole}</Badge>
                     </span>
-                    <span className="mt-2 block text-sm text-muted">
-                      Execution: <span className="font-mono">{dtg(p.executionAt, p.timeZone)}</span>
-                    </span>
+                    {isPartnerPlanView(p) ? null : (
+                      <span className="mt-2 block text-sm text-muted">
+                        Execution: <span className="font-mono">{dtg(p.executionAt, p.timeZone)}</span>
+                      </span>
+                    )}
                   </Link>
                 </li>
               ))}

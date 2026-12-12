@@ -2,7 +2,7 @@
  * Row → response-shape mappers shared by routes.
  */
 import type { grants, plans, snapshots, users } from '@openopord/db';
-import type { GrantView, PlanStatus, PlanType, PlanView, Role, UserView } from '@openopord/domain';
+import type { AnyPlanView, GrantView, PlanStatus, PlanType, PlanView, Role, UserView } from '@openopord/domain';
 
 type UserRow = Pick<typeof users.$inferSelect, 'id' | 'email' | 'name' | 'rankOrTitle'>;
 type GrantRow = typeof grants.$inferSelect;
@@ -46,5 +46,21 @@ export const planView = (p: PlanRow, myRole: string, myStaffSection: string | nu
   myRole,
   myStaffSection,
 });
+
+/** A plan for the caller: the reduced view for partners (SPEC section 2), the full one for everyone else. */
+export const planViewFor = (p: PlanRow, myRole: string, myStaffSection: string | null): AnyPlanView =>
+  myRole === 'partner'
+    ? {
+        id: p.id,
+        unitId: p.unitId,
+        title: p.title,
+        type: p.type as PlanType,
+        status: p.status as PlanStatus,
+        packId: p.packId,
+        packVersion: p.packVersion,
+        timeZone: p.timeZone,
+        myRole: 'partner',
+      }
+    : planView(p, myRole, myStaffSection);
 
 export type SnapshotRow = typeof snapshots.$inferSelect;

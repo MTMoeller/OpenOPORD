@@ -10,7 +10,7 @@ import {
   type Role,
   unitAncestry,
 } from '@openopord/domain';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { DbOrTx } from './client';
 import { activity, grants, organizations, plans, units, users } from './schema';
 
@@ -44,9 +44,14 @@ export async function unitParents(db: DbOrTx, orgId: string): Promise<Map<string
   return new Map(rows.map((r) => [r.id, r.parentId]));
 }
 
+/** The user's grants in their own organization. A grant that names another organization counts for nothing. */
 export async function userGrants(db: DbOrTx, userId: string): Promise<(Grant & { id: string })[]> {
-  const rows = await db.select().from(grants).where(eq(grants.userId, userId));
-  return rows.map((r) => ({
+  const rows = await db
+    .select({ grant: grants })
+    .from(grants)
+    .innerJoin(users, and(eq(users.id, grants.userId), eq(users.orgId, grants.orgId)))
+    .where(eq(grants.userId, userId));
+  return rows.map(({ grant: r }) => ({
     id: r.id,
     role: r.role as Role,
     unitId: r.unitId,

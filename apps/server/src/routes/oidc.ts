@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import * as client from 'openid-client';
 import type { AppDeps } from '../app';
 import { safeEqual } from '../auth/crypto';
-import { applyInvite, findOpenInvite, signIn } from './auth';
+import { applyInvite, findOpenInvite, type InviteRow, inviteMismatch, signIn } from './auth';
 
 const TX_COOKIE = 'oo_oidc';
 const TX_PATH = '/api/auth/oidc';
@@ -181,12 +181,20 @@ async function resolveOidcUser(deps: AppDeps, db: Db, login: OidcLogin): Promise
 
   if (identity) {
     if (identity.disabled) return { error: 'disabled' };
-    if (invite) await applyInvite(db, invite, identity.userId);
+    if (invite) {
+      const refused = await refuseInvite(db, invite, identity.userId);
+      if (refused) return refused;
+      await applyInvite(db, invite, identity.userId);
+    }
     return identity.userId;
   }
 
   if (login.signedInUserId) {
-    // A signed-in person links their organization account.
+    // A signed-in person links their organization account. A refused invite changes nothing, the link included.
+    if (invite) {
+      const refused = await refuseInvite(db, invite, login.signedInUserId);
+      if (refused) return refused;
+    }
     await db.insert(identities).values({ userId: login.signedInUserId, issuer: login.issuer, subject: login.subject });
     if (invite) await applyInvite(db, invite, login.signedInUserId);
     return login.signedInUserId;
@@ -223,4 +231,13 @@ async function resolveOidcUser(deps: AppDeps, db: Db, login: OidcLogin): Promise
     summary: invite ? `${user.name} joined through an invite` : `${user.name} signed in for the first time`,
   });
   return user.id;
+}
+
+/** The invite page's checks for an existing account (routes/auth.ts), as an error code for the sign-in page. */
+async function refuseInvite(db: Db, invite: InviteRow, userId: string): Promise<{ error: string } | null> {
+  const [user] = await db.select({ orgId: users.orgId, email: users.email }).from(users).where(eq(users.id, userId));
+  const mismatch = user ? inviteMismatch(invite, user) : 'organization';
+  if (mismatch === 'organization') return { error: 'oidc_invite_org' };
+  if (mismatch === 'email') return { error: 'oidc_invite_email' };
+  return null;
 }

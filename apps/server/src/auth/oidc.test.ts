@@ -4,6 +4,8 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { grants } from '@openopord/db';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, createTestServer, type TestServer } from '../testing';
 
@@ -254,6 +256,70 @@ describe('OIDC sign-in', () => {
     provider.nextLogin = { sub: 'idp-123' };
     const res = await signInThroughProvider(t, '?returnTo=//evil.example/');
     expect(res.headers.location).toBe('/');
+  });
+
+  describe('an invite used by someone who already has an account', () => {
+    const inviteFor = async (cookieKey: string, body: Record<string, unknown>) => {
+      const res = await api(t.app, await t.cookieFor(cookieKey)).post('/api/admin/invites', body);
+      expect(res.statusCode).toBe(200);
+      return (res.json().url as string).split('/').at(-1) as string;
+    };
+    const grantsOf = async (userId: string) =>
+      (await t.db.select().from(grants).where(eq(grants.userId, userId))).map((g) => g.role);
+
+    it('refuses an invite meant for another email when linking a signed-in account', async () => {
+      const token = await inviteFor('admin', {
+        role: 'planner',
+        unitId: t.demo.unitIds.brigade,
+        email: 'someone.else@example.org',
+      });
+      const before = await grantsOf(t.ids.s2 as string);
+      provider.nextLogin = { sub: 'idp-s2', email: 's2@example.org' };
+      const res = await signInThroughProvider(t, `?invite=${token}`, await t.cookieFor('s2'));
+      expect(res.headers.location).toBe('/login?error=oidc_invite_email');
+      expect(await grantsOf(t.ids.s2 as string)).toEqual(before);
+      // The invite is still open for the person it was meant for.
+      expect((await api(t.app).get(`/api/invites/${token}`)).statusCode).toBe(200);
+    });
+
+    it('refuses an invite meant for another email at a later sign-in', async () => {
+      provider.nextLogin = { sub: 'idp-s4', email: 's4@example.org' };
+      const linked = await signInThroughProvider(t, '', await t.cookieFor('s4'));
+      expect(sessionFrom(linked)).toBeTruthy();
+      const before = await grantsOf(t.ids.s4 as string);
+
+      const token = await inviteFor('admin', { role: 'org_admin', email: 'someone.else@example.org' });
+      provider.nextLogin = { sub: 'idp-s4', email: 's4@example.org' };
+      const res = await signInThroughProvider(t, `?invite=${token}`);
+      expect(res.headers.location).toBe('/login?error=oidc_invite_email');
+      expect(sessionFrom(res)).toBeNull();
+      expect(await grantsOf(t.ids.s4 as string)).toEqual(before);
+    });
+
+    it('refuses an invite from another organization', async () => {
+      // An admin of another organization invites people to theirs; the link must not work for this one.
+      const token = await inviteFor('stranger', { role: 'org_admin' });
+      provider.nextLogin = { sub: 'idp-s4', email: 's4@example.org' };
+      const res = await signInThroughProvider(t, `?invite=${token}`);
+      expect(res.headers.location).toBe('/login?error=oidc_invite_org');
+      expect(await grantsOf(t.ids.s4 as string)).not.toContain('org_admin');
+
+      const linking = await signInThroughProvider(t, `?invite=${token}`, await t.cookieFor('contributor'));
+      expect(linking.headers.location).toBe('/login?error=oidc_invite_org');
+      expect(await grantsOf(t.ids.contributor as string)).not.toContain('org_admin');
+    });
+
+    it('adds the role when the invite matches the account', async () => {
+      const token = await inviteFor('admin', {
+        role: 'observer',
+        unitId: t.demo.unitIds.brigade,
+        email: 's4@example.org',
+      });
+      provider.nextLogin = { sub: 'idp-s4', email: 's4@example.org' };
+      const res = await signInThroughProvider(t, `?invite=${token}`);
+      expect(sessionFrom(res)).toBeTruthy();
+      expect(await grantsOf(t.ids.s4 as string)).toContain('observer');
+    });
   });
 
   it('with auto-provisioning, creates an account with no roles', async () => {

@@ -3,9 +3,9 @@
  * role that does not allow the action gets 403; nobody signed in gets 401. Each allowed change writes one activity
  * entry.
  */
-import { activity } from '@openopord/db';
+import { activity, grants, users } from '@openopord/db';
 import { readDocuments } from '@openopord/domain';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadDoc } from '../planStore';
 import { api, createTestServer, type TestServer } from '../testing';
@@ -44,10 +44,21 @@ const cookies: Partial<Record<Who, string>> = {};
 let snapshotId = '';
 let opordId = '';
 let exportId = '';
+/** A unit, a grant and an invite that the admin cases change and delete. */
+let spareUnitId = '';
+let spareGrantId = '';
+let spareInviteId = '';
 
 beforeAll(async () => {
   t = await createTestServer();
   for (const who of SIGNED_IN) cookies[who] = await t.cookieFor(who);
+  const admin = api(t.app, cookies.admin);
+  spareUnitId = (await admin.post('/api/admin/units', { name: 'Spare unit', parentId: t.demo.unitIds.brigade })).json()
+    .id;
+  spareGrantId = (
+    await admin.post(`/api/admin/members/${t.ids.outsider}/grants`, { role: 'observer', unitId: t.demo.unitIds.bn2 })
+  ).json().id;
+  spareInviteId = (await admin.post('/api/admin/invites', { role: 'observer', unitId: t.demo.unitIds.bn2 })).json().id;
   const snaps = (await api(t.app, cookies.planner).get(`/api/plans/${t.demo.planId}/snapshots`)).json();
   snapshotId = snaps[0].id;
   const doc = await loadDoc(t.store, t.demo.planId);
@@ -124,6 +135,48 @@ const CASES: Case[] = [
     body: () => ({ name: 'New unit', parentId: t.demo.unitIds.brigade }),
     allowed: ['admin'],
     denied: (who) => (who === 'stranger' ? 400 : 403),
+    mutates: true,
+  },
+  {
+    name: 'rename a unit',
+    method: 'patch',
+    url: () => `/api/admin/units/${spareUnitId}`,
+    body: () => ({ name: 'Renamed unit' }),
+    allowed: ['admin'],
+    denied: adminOnly,
+    mutates: true,
+  },
+  {
+    name: 'delete a unit',
+    method: 'delete',
+    url: () => `/api/admin/units/${spareUnitId}`,
+    allowed: ['admin'],
+    denied: adminOnly,
+    mutates: true,
+  },
+  {
+    name: 'update a member',
+    method: 'patch',
+    url: () => `/api/admin/members/${t.ids.s4}`,
+    body: () => ({ rankOrTitle: 'MAJ' }),
+    allowed: ['admin'],
+    denied: adminOnly,
+    mutates: true,
+  },
+  {
+    name: 'remove a role',
+    method: 'delete',
+    url: () => `/api/admin/grants/${spareGrantId}`,
+    allowed: ['admin'],
+    denied: adminOnly,
+    mutates: true,
+  },
+  {
+    name: 'revoke an invite',
+    method: 'delete',
+    url: () => `/api/admin/invites/${spareInviteId}`,
+    allowed: ['admin'],
+    denied: adminOnly,
     mutates: true,
   },
   {
@@ -283,6 +336,31 @@ describe('scoping', () => {
     expect(await titles('admin')).toEqual([]);
     expect(await titles('outsider')).toEqual([]);
     expect(await titles('stranger')).toEqual([]);
+  });
+
+  it("counts only the roles granted in the person's own organization", async () => {
+    // No route creates a grant that names another organization; if one existed, it would give nothing here.
+    const [other] = await t.db
+      .select({ orgId: users.orgId })
+      .from(users)
+      .where(eq(users.id, t.ids.stranger as string));
+    const [person] = await t.db
+      .insert(users)
+      .values({ orgId: t.demo.orgId, email: 'cross.org@example.org', name: 'Cross Org', rankOrTitle: null })
+      .returning({ id: users.id });
+    const personId = person?.id as string;
+    t.ids.crossOrg = personId;
+    await t.db.insert(grants).values([
+      { orgId: other?.orgId as string, userId: personId, role: 'org_admin' },
+      { orgId: other?.orgId as string, userId: personId, role: 'commander', planId: t.demo.planId },
+    ]);
+    const client = api(t.app, await t.cookieFor('crossOrg'));
+    expect((await client.get('/api/admin/org')).statusCode).toBe(403);
+    expect((await client.get(plan())).statusCode).toBe(404);
+    expect((await client.get('/api/plans')).json()).toEqual([]);
+    const me = (await client.get('/api/auth/me')).json();
+    expect(me.isOrgAdmin).toBe(false);
+    expect(me.grants).toEqual([]);
   });
 
   it('shows org admins only organization-level activity, not plan activity', async () => {

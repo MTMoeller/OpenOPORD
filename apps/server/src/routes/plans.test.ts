@@ -209,4 +209,33 @@ describe('partner view', () => {
     expect((await partner.post(`/api/plans/${t.demo.planId}/collab-token`)).statusCode).toBe(403);
     expect((await partner.get(`/api/plans/${t.demo.planId}/snapshots`)).statusCode).toBe(403);
   });
+
+  it('describes the plan to partners only as far as they need to find it', async () => {
+    const partner = api(t.app, await t.cookieFor('partner'));
+    const expected = {
+      id: t.demo.planId,
+      unitId: t.demo.unitIds.brigade,
+      title: 'OPERATION GRANITE SHIELD',
+      type: expect.any(String),
+      status: expect.any(String),
+      packId: 'us-army-mdmp',
+      packVersion: '2026.1',
+      timeZone: expect.any(String),
+      myRole: 'partner',
+    };
+    const one = await partner.get(`/api/plans/${t.demo.planId}`);
+    expect(one.statusCode).toBe(200);
+    // Times, the area of operations, the planning share and related plans are plan content, not released items.
+    expect(one.json()).toStrictEqual(expected);
+    expect((await partner.get('/api/plans')).json()).toStrictEqual([expected]);
+    // Everyone else with a role on the plan still gets all of it.
+    expect((await planner.get(`/api/plans/${t.demo.planId}`)).json()).toHaveProperty('areaOfOperations');
+  });
+
+  it('shows partners only the units that hold their plans', async () => {
+    const partner = api(t.app, await t.cookieFor('partner'));
+    const units = (await partner.get('/api/units')).json() as { id: string; parentId: string | null }[];
+    expect(units).toEqual([expect.objectContaining({ id: t.demo.unitIds.brigade, parentId: null })]);
+    expect(((await planner.get('/api/units')).json() as unknown[]).length).toBe(Object.keys(t.demo.unitIds).length);
+  });
 });

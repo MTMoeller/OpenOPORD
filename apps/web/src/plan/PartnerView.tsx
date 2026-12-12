@@ -13,12 +13,12 @@ import { Alert, Badge, EmptyState, Spinner } from '@openopord/ui';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../api/client';
 import { packQuery, useMe } from '../api/queries';
-import type { PlanView, ReleasableView } from '../api/types';
+import type { PartnerPlanView, ReleasableView } from '../api/types';
 import { useScreenContent } from '../components/marking';
 import { dtg } from '../lib/format';
 
 /** Partners read only the Cards released to their group, from a server-filtered view; they never join live editing. */
-export function PartnerView({ plan }: { plan: PlanView }) {
+export function PartnerView({ plan }: { plan: PartnerPlanView }) {
   const me = useMe();
   const view = useQuery({
     queryKey: ['plan', plan.id, 'releasable'],
@@ -41,8 +41,8 @@ export function PartnerView({ plan }: { plan: PlanView }) {
     <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-3 py-5 sm:px-5">
       <h1 className="text-xl font-semibold">{plan.title}</h1>
       <p className="mt-1 text-sm text-muted">
-        Execution <span className="font-mono">{dtg(plan.executionAt, plan.timeZone)}</span>. You see items released to{' '}
-        {view.data?.groupLabel ?? 'your organization'}; the plan’s staff decide what is released.
+        You see items released to {view.data?.groupLabel ?? 'your organization'}; the plan’s staff decide what is
+        released.
       </p>
       {view.isPending ? <Spinner label="Loading released items" /> : null}
       {view.isError ? <Alert tone="danger">{errorMessage(view.error)}</Alert> : null}

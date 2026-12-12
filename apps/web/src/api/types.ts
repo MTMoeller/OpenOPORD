@@ -1,11 +1,13 @@
 import type { DoctrinePack, PackSummary } from '@openopord/doctrine';
 import type {
   ActivityView,
+  AnyPlanView,
   CardData,
   GrantView,
   MarkingDef,
   MarkingSettings,
   MemberView,
+  PartnerPlanView,
   PlanComparisonView,
   PlanContent,
   PlanMemberView,
@@ -18,6 +20,7 @@ import type {
 
 export type {
   ActivityView,
+  AnyPlanView,
   CardData,
   DoctrinePack,
   GrantView,
@@ -25,6 +28,7 @@ export type {
   MarkingSettings,
   MemberView,
   PackSummary,
+  PartnerPlanView,
   PlanComparisonView,
   PlanContent,
   PlanMemberView,

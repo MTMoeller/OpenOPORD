@@ -15,10 +15,12 @@ import {
   recordActivity,
   unitParents,
   units,
+  userGrants,
   users,
 } from '@openopord/db';
 import {
   type ActivityView,
+  effectivePlanRole,
   GrantBody,
   InviteBody,
   MemberPatch,
@@ -125,11 +127,26 @@ export function adminRoutes(app: FastifyInstance, deps: AppDeps): void {
 
   // ---- Units -----------------------------------------------------------------------------------------------------
 
-  /** Every signed-in member can see the unit tree (names only); it is needed to create and find plans. */
+  /**
+   * Every signed-in member can see the unit tree (names only); it is needed to create and find plans. Partners come
+   * from outside the command, so they see only the units that hold their plans, without the tree around them.
+   */
   app.get('/api/units', async (req) => {
     const auth = requireUser(req);
     const rows = await db.select().from(units).where(eq(units.orgId, auth.user.orgId)).orderBy(units.name);
-    return rows.map(unitView);
+    const myGrants = await userGrants(db, auth.user.id);
+    if (myGrants.length === 0 || myGrants.some((g) => g.role !== 'partner')) return rows.map(unitView);
+    const parents = new Map(rows.map((u) => [u.id, u.parentId]));
+    const planRows = await db
+      .select({ id: plans.id, unitId: plans.unitId })
+      .from(plans)
+      .where(eq(plans.orgId, auth.user.orgId));
+    const holding = new Set(
+      planRows
+        .filter((p) => effectivePlanRole(myGrants, { unitAncestry: unitAncestry(p.unitId, parents), planId: p.id }))
+        .map((p) => p.unitId),
+    );
+    return rows.filter((u) => holding.has(u.id)).map((u) => ({ ...unitView(u), parentId: null }));
   });
 
   app.post('/api/admin/units', async (req) => {
@@ -157,6 +174,7 @@ export function adminRoutes(app: FastifyInstance, deps: AppDeps): void {
     const auth = await requireOrgAdmin(db, req);
     if (!(await unitInOrg(db, auth.user.orgId, req.params.id))) throw notFound('Unit not found.');
     const body = parse(UnitBody.partial(), req.body);
+    if (Object.values(body).every((value) => value === undefined)) throw badRequest('Nothing to change.');
     if (body.parentId) {
       if (!(await unitInOrg(db, auth.user.orgId, body.parentId))) throw badRequest('Unknown parent unit.');
       const ancestry = unitAncestry(body.parentId, await unitParents(db, auth.user.orgId));
@@ -241,7 +259,9 @@ export function adminRoutes(app: FastifyInstance, deps: AppDeps): void {
       .select({ n: sql<number>`count(distinct ${grants.userId})::int` })
       .from(grants)
       .innerJoin(users, eq(users.id, grants.userId))
-      .where(and(eq(grants.orgId, orgId), eq(grants.role, 'org_admin'), eq(users.disabled, false)));
+      .where(
+        and(eq(grants.orgId, orgId), eq(users.orgId, orgId), eq(grants.role, 'org_admin'), eq(users.disabled, false)),
+      );
     return row?.n ?? 0;
   };
 

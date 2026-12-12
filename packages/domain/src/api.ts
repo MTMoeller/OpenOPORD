@@ -194,6 +194,22 @@ export interface PlanView {
   myStaffSection: string | null;
 }
 
+/**
+ * What a partner sees of a plan: enough to find it and to read the items released to them. Times, the area of
+ * operations, the planning share and related plans are plan content, which partners do not get (SPEC section 2).
+ */
+export type PartnerPlanView = Pick<
+  PlanView,
+  'id' | 'unitId' | 'title' | 'type' | 'status' | 'packId' | 'packVersion' | 'timeZone'
+> & { myRole: 'partner' };
+
+/** A plan as the API returns it: in full to people with a role on it, reduced for partners. */
+export type AnyPlanView = PlanView | PartnerPlanView;
+
+export function isPartnerPlanView(plan: AnyPlanView): plan is PartnerPlanView {
+  return plan.myRole === 'partner';
+}
+
 export interface ExportView {
   id: string;
   documentId: string;

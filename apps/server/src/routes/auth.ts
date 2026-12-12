@@ -38,7 +38,20 @@ import {
 import { badRequest, conflict, forbidden, notFound, parse, unauthorized } from '../errors';
 import { grantView, userView } from './views';
 
-type InviteRow = typeof invites.$inferSelect;
+export type InviteRow = typeof invites.$inferSelect;
+
+/**
+ * Why an invite cannot be added to an existing account: it belongs to another organization, or it names another
+ * email address. Both the invite page and organization sign-in (oidc.ts) apply it.
+ */
+export function inviteMismatch(
+  invite: Pick<InviteRow, 'orgId' | 'email'>,
+  user: { orgId: string; email: string | null },
+): 'organization' | 'email' | null {
+  if (user.orgId !== invite.orgId) return 'organization';
+  if (invite.email && invite.email !== user.email) return 'email';
+  return null;
+}
 
 export async function findOpenInvite(db: Db, token: string, now = new Date()): Promise<InviteRow | null> {
   if (!token || token.length > 100) return null;
@@ -123,7 +136,10 @@ export function authRoutes(app: FastifyInstance, deps: AppDeps): void {
   app.get('/api/auth/me', async (req) => {
     const auth = requireUser(req);
     const [org] = await db.select().from(organizations).where(eq(organizations.id, auth.user.orgId));
-    const myGrants = await db.select().from(grants).where(eq(grants.userId, auth.user.id));
+    const myGrants = await db
+      .select()
+      .from(grants)
+      .where(and(eq(grants.userId, auth.user.id), eq(grants.orgId, auth.user.orgId)));
     const settings = await getOrgSettings(db, auth.user.orgId);
     return {
       user: { ...userView(auth.user), hasPassword: auth.user.hasPassword },
@@ -184,8 +200,9 @@ export function authRoutes(app: FastifyInstance, deps: AppDeps): void {
 
     if (req.auth) {
       const { user } = req.auth;
-      if (user.orgId !== invite.orgId) throw forbidden('This invite is for another organization.');
-      if (invite.email && invite.email !== user.email) throw forbidden('This invite is for another email address.');
+      const mismatch = inviteMismatch(invite, user);
+      if (mismatch === 'organization') throw forbidden('This invite is for another organization.');
+      if (mismatch === 'email') throw forbidden('This invite is for another email address.');
       if (!(await applyInvite(db, invite, user.id))) throw conflict('This invite was already used.');
       await recordActivity(db, {
         orgId: invite.orgId,

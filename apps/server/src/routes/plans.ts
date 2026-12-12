@@ -13,6 +13,7 @@ import {
   users,
 } from '@openopord/db';
 import {
+  type AnyPlanView,
   CreatePlanBody,
   canPlan,
   effectivePlanRole,
@@ -20,7 +21,6 @@ import {
   highestMarking,
   PLAN_ROLES,
   type PlanMemberView,
-  type PlanView,
   type Role,
   readCards,
   releasableCards,
@@ -36,7 +36,7 @@ import { badRequest, forbidden, parse } from '../errors';
 import { initialPlanDoc } from '../planInit';
 import { loadDoc } from '../planStore';
 import { listActivity } from './admin';
-import { planView } from './views';
+import { planView, planViewFor } from './views';
 
 const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
 
@@ -62,10 +62,10 @@ export function planRoutes(app: FastifyInstance, deps: AppDeps): void {
     if (myGrants.length === 0) return [];
     const parents = await unitParents(db, auth.user.orgId);
     const rows = await db.select().from(plans).where(eq(plans.orgId, auth.user.orgId)).orderBy(plans.updatedAt);
-    const out: PlanView[] = [];
+    const out: AnyPlanView[] = [];
     for (const p of rows.reverse()) {
       const access = effectivePlanRole(myGrants, { unitAncestry: unitAncestry(p.unitId, parents), planId: p.id });
-      if (access) out.push(planView(p, access.role, access.grant.staffSection ?? null));
+      if (access) out.push(planViewFor(p, access.role, access.grant.staffSection ?? null));
     }
     return out;
   });
@@ -116,7 +116,7 @@ export function planRoutes(app: FastifyInstance, deps: AppDeps): void {
 
   app.get<IdParams>('/api/plans/:id', async (req) => {
     const ctx = await requirePlanMember(db, req, req.params.id);
-    return planView(ctx.plan, ctx.role, ctx.access.grant.staffSection ?? null);
+    return planViewFor(ctx.plan, ctx.role, ctx.access.grant.staffSection ?? null);
   });
 
   app.patch<IdParams>('/api/plans/:id', async (req) => {

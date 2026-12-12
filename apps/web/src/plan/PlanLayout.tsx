@@ -1,4 +1,4 @@
-import { canPlan, fragmentName, type PlanRole, ROLE_LABELS, type Role } from '@openopord/domain';
+import { canPlan, fragmentName, isPartnerPlanView, type PlanRole, ROLE_LABELS, type Role } from '@openopord/domain';
 import { Alert, Badge, Button, Spinner } from '@openopord/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useParams } from '@tanstack/react-router';
@@ -52,7 +52,7 @@ export function PlanLayout() {
       </main>
     );
   }
-  if (plan.data.myRole === 'partner') return <PartnerView plan={plan.data} />;
+  if (isPartnerPlanView(plan.data)) return <PartnerView plan={plan.data} />;
   return <PlanWorkspace plan={plan.data} />;
 }
 

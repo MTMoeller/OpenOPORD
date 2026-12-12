@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ApiError, api } from './client';
 import type {
   ActivityView,
+  AnyPlanView,
   DoctrinePack,
   InviteView,
   Me,
@@ -9,7 +10,6 @@ import type {
   OrgView,
   PackSummary,
   PlanMemberView,
-  PlanView,
   PublicConfig,
   SnapshotView,
   UnitView,
@@ -55,13 +55,13 @@ export const packQuery = (id: string, version: string) =>
 
 export const plansQuery = queryOptions({
   queryKey: ['plans'],
-  queryFn: () => api.get<PlanView[]>('/api/plans'),
+  queryFn: () => api.get<AnyPlanView[]>('/api/plans'),
 });
 
 export const planQuery = (id: string) =>
   queryOptions({
     queryKey: ['plan', id],
-    queryFn: () => api.get<PlanView>(`/api/plans/${id}`),
+    queryFn: () => api.get<AnyPlanView>(`/api/plans/${id}`),
     retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
   });
 
