@@ -1,0 +1,56 @@
+name: NATO operations planning process
+source: COPD; AJP-5
+todo: "TODO(SME): verify phase names and order against the current COPD version; no time shares are set."
+steps:
+  - {
+      id: initial-situational-awareness,
+      title: Initial situational awareness,
+      summary: Build an initial understanding of the crisis and its potential implications.,
+      share: null,
+    }
+  - {
+      id: operational-appreciation,
+      title: Operational appreciation of the strategic environment,
+      summary: Understand the strategic context and contribute to strategic options.,
+      share: null,
+    }
+  - {
+      id: mission-analysis,
+      title: Operational estimate - mission analysis,
+      summary: Analyze the mission,
+      the operating environment and the problem.,
+      share: null,
+    }
+  - {
+      id: coa-development,
+      title: Operational estimate - COA development,
+      summary: Develop,
+      analyze,
+      compare and recommend courses of action.,
+      share: null,
+    }
+  - {
+      id: conops-development,
+      title: CONOPS development,
+      summary: Develop the concept of operations for the approved course of action.,
+      share: null,
+    }
+  - {
+      id: oplan-development,
+      title: OPLAN development,
+      summary: Develop the operation plan from the approved concept.,
+      share: null,
+    }
+  - {
+      id: execution,
+      title: Execution,
+      summary: Execute and assess the operation,
+      adapting the plan as needed.,
+      share: null,
+    }
+  - {
+      id: transition,
+      title: Transition,
+      summary: Plan and conduct the transition or termination of the operation.,
+      share: null,
+    }

@@ -1,0 +1,23 @@
+id: nato-copd
+version: "2026.1"
+name: NATO operations planning (community)
+description: >-
+  A community pack following the phases of NATO operations planning. It needs review by NATO planners before use.
+kind: community
+references:
+  - { id: copd, title: "Allied Command Operations Comprehensive Operations Planning Directive (COPD)" }
+  - { id: ajp-5, title: "AJP-5, Allied Joint Doctrine for the Planning of Operations" }
+review:
+  status: unreviewed
+  reviewers: []
+  notes: Community contribution. Needs SME review of every phase and format.
+defaults: { symbolStandard: APP-6, gridSystem: MGRS, timeFormat: DTG }
+planningTime:
+  staffFraction: 0.3333333333
+  todo: "TODO(SME): confirm whether NATO guidance uses the one-third rule; set the fraction from the headquarters SOP."
+staffSections:
+  - { id: J2, label: J2 Intelligence }
+  - { id: J3, label: J3 Operations }
+  - { id: J4, label: J4 Logistics }
+  - { id: J5, label: J5 Plans }
+  - { id: J6, label: J6 Communications }

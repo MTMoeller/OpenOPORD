@@ -1,0 +1,28 @@
+numbering:
+  - { style: decimal, pattern: "{n}." }
+  - { style: lower-alpha, pattern: "{n}." }
+  - { style: decimal, pattern: "({n})" }
+  - { style: lower-alpha, pattern: "({n})" }
+numberingTodo: "TODO(SME): confirm NATO order numbering."
+formats:
+  - id: opord
+    kind: opord
+    orderType: OPORD
+    title: Operation order
+    todo: "TODO(SME): confirm the paragraph headings against the applicable NATO order format."
+    paragraphs:
+      - key: situation
+        title: Situation
+        children:
+          - { key: enemy, title: Opposing forces }
+          - { key: friendly, title: Friendly forces, cardLists: [{ cardType: Unit }] }
+          - { key: assumptions, title: Assumptions, cardLists: [{ cardType: Assumption }] }
+      - { key: mission, title: Mission }
+      - key: execution
+        title: Execution
+        children:
+          - { key: concept, title: Concept of operations, cardLists: [{ cardType: Phase }] }
+          - { key: tasks, title: Tasks, cardLists: [{ cardType: Task }] }
+          - { key: coordinating, title: Coordinating instructions, cardLists: [{ cardType: CCIR }] }
+      - { key: service-support, title: Service support }
+      - { key: command-signal, title: Command and signal, cardLists: [{ cardType: Comms }] }

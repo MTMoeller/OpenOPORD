@@ -1,0 +1,53 @@
+checklists:
+  - id: mett-tc-i
+    title: Mission variables (METT-TC(I))
+    source: ADP 5-0 (2019); FM 5-0 (2022)
+    todo: "TODO(SME): confirm the informational considerations variable and its wording in the current ADP 5-0 and FM 5-0."
+    items:
+      - { key: mission, label: Mission, prompt: What must the unit accomplish, and why? }
+      - {
+          key: enemy,
+          label: Enemy,
+          prompt: Composition,
+          disposition,
+          strength,
+          capabilities and likely courses of action.,
+        }
+      - {
+          key: terrain-weather,
+          label: Terrain and weather,
+          prompt: How do terrain and weather affect friendly and enemy forces?,
+        }
+      - { key: troops, label: Troops and support available, prompt: What forces and support does the unit have? }
+      - { key: time, label: Time available, prompt: How much time is there to plan, prepare and execute? }
+      - {
+          key: civil,
+          label: Civil considerations,
+          prompt: How do people,
+          organizations and infrastructure affect the operation?,
+        }
+      - {
+          key: informational,
+          label: Informational considerations,
+          prompt: How does the information environment affect the operation?,
+        }
+  - id: oakoc
+    title: Terrain analysis (OAKOC)
+    source: ATP 2-01.3, Intelligence Preparation of the Battlefield
+    todo: "TODO(SME): confirm wording against the current ATP 2-01.3."
+    items:
+      - { key: observation, label: Observation and fields of fire }
+      - { key: avenues, label: Avenues of approach }
+      - { key: key-terrain, label: Key terrain }
+      - { key: obstacles, label: Obstacles }
+      - { key: cover, label: Cover and concealment }
+  - id: ascope
+    title: Civil considerations (ASCOPE)
+    source: ATP 2-01.3; FM 5-0 (2022)
+    items:
+      - { key: areas, label: Areas }
+      - { key: structures, label: Structures }
+      - { key: capabilities, label: Capabilities }
+      - { key: organizations, label: Organizations }
+      - { key: people, label: People }
+      - { key: events, label: Events }

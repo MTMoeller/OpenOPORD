@@ -1,0 +1,26 @@
+source: FM 5-0 (2022), chapter 5
+screening:
+  - {
+      id: feasible,
+      label: Feasible,
+      description: The unit can accomplish the mission with the time,
+      space and resources available.,
+    }
+  - {
+      id: acceptable,
+      label: Acceptable,
+      description: The advantage gained justifies the cost in resources and the risk.,
+    }
+  - {
+      id: suitable,
+      label: Suitable,
+      description: It accomplishes the mission within the commander's intent and planning guidance.,
+    }
+  - {
+      id: distinguishable,
+      label: Distinguishable,
+      description: It differs significantly from the other courses of action.,
+    }
+  - { id: complete, label: Complete, description: It covers how the whole operation unfolds, from start to end state. }
+todo: "TODO(SME): evaluation criteria are set by each commander during mission analysis; add unit-standard criteria here if any."
+evaluation: []

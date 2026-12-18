@@ -1,0 +1,23 @@
+id: us-joint-jpp
+version: "2026.1"
+name: US joint planning process
+description: The joint planning process and joint order formats for joint task force and combatant command staffs.
+kind: doctrinal
+references:
+  - { id: jp-5-0, title: "JP 5-0, Joint Planning" }
+  - { id: cjcsm-3130-03, title: "CJCSM 3130.03, Planning and Execution Formats and Guidance" }
+review:
+  status: unreviewed
+  reviewers: []
+  notes: Written in original wording from public joint doctrine. Have joint planners check it.
+defaults: { symbolStandard: MIL-STD-2525, gridSystem: MGRS, timeFormat: DTG }
+planningTime:
+  staffFraction: 0.3333333333
+  todo: "TODO(SME): JP 5-0 does not state a fixed fraction; the one-third rule is a default carried over from Army practice."
+staffSections:
+  - { id: J1, label: J-1 Manpower and Personnel }
+  - { id: J2, label: J-2 Intelligence }
+  - { id: J3, label: J-3 Operations }
+  - { id: J4, label: J-4 Logistics }
+  - { id: J5, label: J-5 Plans }
+  - { id: J6, label: J-6 Communications }

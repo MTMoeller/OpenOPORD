@@ -1,0 +1,38 @@
+name: Generic planning steps
+source: OpenOPORD non-doctrinal default
+steps:
+  - {
+      id: understand,
+      title: Understand the task,
+      summary: "Read the tasking, note facts, assumptions and limits, and plan your time.",
+      share: 0.2,
+      source: non-doctrinal default,
+    }
+  - {
+      id: options,
+      title: Develop options,
+      summary: Sketch two or three different ways to do the task.,
+      share: 0.25,
+      source: non-doctrinal default,
+    }
+  - {
+      id: decide,
+      title: Decide,
+      summary: Compare the options against what matters most and choose one.,
+      share: 0.15,
+      source: non-doctrinal default,
+    }
+  - {
+      id: write,
+      title: Write the plan,
+      summary: "Turn the chosen option into a plan with tasks, times and coordination.",
+      share: 0.25,
+      source: non-doctrinal default,
+    }
+  - {
+      id: brief,
+      title: Brief and rehearse,
+      summary: Brief the plan and rehearse the key moments with the people doing it.,
+      share: 0.15,
+      source: non-doctrinal default,
+    }

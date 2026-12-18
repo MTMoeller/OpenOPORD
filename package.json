@@ -1,0 +1,32 @@
+{
+  "name": "openopord",
+  "private": true,
+  "description": "Open-source, self-hosted operational planning workspace",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel --filter=./apps/*",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "db:migrate": "pnpm --filter @openopord/db migrate",
+    "db:generate": "pnpm --filter @openopord/db generate",
+    "db:seed": "pnpm --filter @openopord/server seed"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.15.0",
+    "turbo": "2.11.14",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

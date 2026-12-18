@@ -1,0 +1,17 @@
+id: us-army-tlp
+version: "2026.1"
+name: US Army troop leading procedures
+description: Troop leading procedures and the five-paragraph operation order for company and smaller units.
+kind: doctrinal
+references:
+  - { id: fm-5-0, title: "FM 5-0, Planning and Orders Production", date: "2022-05" }
+  - { id: atp-3-21-8, title: "ATP 3-21.8, Infantry Platoon and Squad" }
+review:
+  status: unreviewed
+  reviewers: []
+  notes: Written in original wording from public doctrine. Have experienced small-unit leaders check it.
+defaults: { symbolStandard: MIL-STD-2525, gridSystem: MGRS, timeFormat: DTG }
+planningTime:
+  staffFraction: 0.3333333333
+  source: FM 5-0 (2022), one-third/two-thirds rule
+staffSections: []

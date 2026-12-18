@@ -1,0 +1,66 @@
+numbering:
+  - { style: decimal, pattern: "{n}." }
+  - { style: lower-alpha, pattern: "{n}." }
+  - { style: decimal, pattern: "({n})" }
+  - { style: lower-alpha, pattern: "({n})" }
+numberingSource: FM 5-0 (2022), appendix D
+formats:
+  - id: warno
+    kind: warno
+    orderType: WARNO
+    title: Warning order
+    paragraphs:
+      - { key: situation, title: Situation }
+      - { key: mission, title: Mission, prompt: "Who, what, when, where and why, as known." }
+      - key: execution
+        title: Execution
+        children:
+          - { key: intent, title: Initial commander's intent }
+          - { key: tasks, title: Tasks to subordinate units, cardLists: [{ cardType: Task }] }
+          - { key: coordinating, title: Coordinating instructions, cardLists: [{ cardType: TimeEvent }] }
+      - { key: sustainment, title: Sustainment }
+      - { key: command-signal, title: Command and signal }
+  - id: opord
+    kind: opord
+    orderType: OPORD
+    title: Operation order
+    source: ATP 3-21.8; FM 5-0 (2022), appendix D
+    todo: "TODO(SME): confirm the small-unit order subparagraphs against ATP 3-21.8."
+    paragraphs:
+      - key: situation
+        title: Situation
+        children:
+          - { key: ao, title: Area of operations, cardLists: [{ cardType: Location }] }
+          - { key: enemy, title: Enemy forces }
+          - { key: friendly, title: Friendly forces }
+          - { key: attachments, title: Attachments and detachments, cardLists: [{ cardType: Unit }] }
+      - { key: mission, title: Mission, prompt: "Who, what, when, where and why." }
+      - key: execution
+        title: Execution
+        children:
+          - { key: intent, title: Commander's intent, cardLists: [{ cardType: Guidance }] }
+          - { key: concept, title: Concept of operations, cardLists: [{ cardType: Phase }] }
+          - { key: maneuver, title: Scheme of movement and maneuver }
+          - { key: fires, title: Scheme of fires }
+          - { key: tasks, title: Tasks to subordinate units, cardLists: [{ cardType: Task }] }
+          - {
+              key: coordinating,
+              title: Coordinating instructions,
+              cardLists: [{ cardType: TimeEvent }, { cardType: CCIR }],
+            }
+      - { key: sustainment, title: Sustainment }
+      - key: command-signal
+        title: Command and signal
+        children:
+          - { key: command, title: Command }
+          - { key: signal, title: Signal, cardLists: [{ cardType: Comms }] }
+  - id: frago
+    kind: frago
+    orderType: FRAGO
+    title: Fragmentary order
+    paragraphs:
+      - { key: situation, title: Situation, prompt: Changes only. }
+      - { key: mission, title: Mission, prompt: 'Changes only, or "No change."' }
+      - { key: execution, title: Execution, prompt: Changes only. }
+      - { key: sustainment, title: Sustainment, prompt: 'Changes only, or "No change."' }
+      - { key: command-signal, title: Command and signal, prompt: 'Changes only, or "No change."' }

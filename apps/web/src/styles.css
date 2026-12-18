@@ -1,0 +1,149 @@
+@import "tailwindcss";
+@source "../../../packages/ui/src";
+
+/* Design tokens. Colors meet WCAG 2.2 AA contrast on their intended backgrounds. */
+@theme {
+  --color-ink: #17202b;
+  --color-muted: #4f5d6d;
+  --color-surface: #ffffff;
+  --color-canvas: #f3f5f7;
+  --color-subtle: #e9edf1;
+  --color-line: #d5dce3;
+  --color-line-strong: #a3afbb;
+  --color-accent: #1f5fa8;
+  --color-accent-strong: #174a84;
+  --color-accent-soft: #e3eefa;
+  --color-focus: #1f5fa8;
+  --color-danger: #b42318;
+  --color-danger-strong: #912018;
+  --color-danger-soft: #fdecea;
+  --color-danger-ink: #7a1a12;
+  --color-danger-line: #f4b4ad;
+  --color-warning-soft: #fff4dc;
+  --color-warning-ink: #6b4500;
+  --color-warning-line: #f0cf85;
+  --color-success-soft: #e5f4ea;
+  --color-success-ink: #18512c;
+  --color-success-line: #9fd3b0;
+  --color-info-soft: #e3eefa;
+  --color-info-ink: #173f6b;
+  --color-info-line: #a9c7ea;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-text-size-adjust: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---- Order editor ------------------------------------------------------------------------------------------ */
+
+.order-editor .ProseMirror {
+  min-height: 24rem;
+  padding: 1rem 1.25rem 4rem;
+  line-height: 1.55;
+  outline: none;
+  font-size: 0.95rem;
+}
+
+.order-editor .ProseMirror:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-focus);
+}
+
+.order-editor .ProseMirror p {
+  margin: 0.35rem 0;
+}
+
+.order-editor .ProseMirror ul,
+.order-editor .ProseMirror ol {
+  margin: 0.35rem 0;
+  padding-left: 1.5rem;
+}
+
+.order-editor .ProseMirror ul {
+  list-style: disc;
+}
+
+.order-editor .ProseMirror ol {
+  list-style: decimal;
+}
+
+.order-editor [data-order-heading] {
+  margin: 1rem 0 0.25rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.order-editor [data-order-heading][data-level="1"] {
+  font-size: 1.02rem;
+  text-transform: none;
+}
+
+.order-editor [data-order-heading]::before {
+  content: attr(data-portion) " " attr(data-number) " ";
+  font-weight: 700;
+  color: var(--color-ink);
+  white-space: pre;
+}
+
+.order-editor [data-order-heading][data-underline="true"] > * {
+  text-decoration: underline;
+}
+
+.order-editor [data-order-heading].has-section-focus {
+  background: var(--color-accent-soft);
+}
+
+.order-editor .comment-mark {
+  background: #fff1b8;
+  border-bottom: 2px solid #c99700;
+}
+
+.order-editor .comment-mark.is-active {
+  background: #ffe066;
+}
+
+/* Collaboration carets (presence). */
+.collaboration-carets__caret {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 1px solid;
+  border-right: 1px solid;
+  word-break: normal;
+  pointer-events: none;
+}
+
+.collaboration-carets__label {
+  position: absolute;
+  top: -1.35em;
+  left: -1px;
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px 3px 3px 0;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: normal;
+  white-space: nowrap;
+  user-select: none;
+}
+
+@media print {
+  [data-print-hide] {
+    display: none;
+  }
+}

@@ -1,0 +1,35 @@
+numbering:
+  - { style: decimal, pattern: "{n}." }
+  - { style: lower-alpha, pattern: "{n}." }
+  - { style: lower-roman, pattern: "{n}." }
+numberingSource: non-doctrinal default
+formats:
+  - id: plan
+    kind: opord
+    orderType: OTHER
+    title: Operation plan
+    source: non-doctrinal default
+    paragraphs:
+      - key: situation
+        title: Situation
+        children:
+          - { key: background, title: Background }
+          - { key: area, title: Area, cardLists: [{ cardType: Location }] }
+          - { key: assumptions, title: Assumptions, cardLists: [{ cardType: Assumption }] }
+      - { key: objectives, title: Objectives, prompt: What the operation must achieve and why. }
+      - key: execution
+        title: Execution
+        children:
+          - { key: concept, title: Concept, cardLists: [{ cardType: Phase }] }
+          - { key: tasks, title: Tasks, cardLists: [{ cardType: Task }] }
+          - { key: timeline, title: Timeline, cardLists: [{ cardType: TimeEvent }] }
+      - { key: support, title: Support and logistics }
+      - { key: coordination, title: Coordination and communications, cardLists: [{ cardType: Comms }] }
+  - id: update
+    kind: frago
+    orderType: OTHER
+    title: Plan update
+    source: non-doctrinal default
+    paragraphs:
+      - { key: changes, title: What changed }
+      - { key: actions, title: What to do now, cardLists: [{ cardType: Task }] }

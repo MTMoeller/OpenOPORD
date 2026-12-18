@@ -1,0 +1,23 @@
+# Planning factors feed time-distance and logistics checks (phase 5). No value is filled in until a subject-matter
+# expert supplies it with a source.
+factors:
+  - id: march-rate-wheeled-day
+    label: March rate, wheeled column, day, improved roads
+    unit: km/h
+    value: null
+    todo: "TODO(SME): set from the unit SOP or the applicable Army movement planning publication."
+  - id: march-rate-tracked-day
+    label: March rate, tracked column, day
+    unit: km/h
+    value: null
+    todo: "TODO(SME): set from the unit SOP or the applicable Army movement planning publication."
+  - id: water-per-person-day
+    label: Water consumption per person per day
+    unit: L/day
+    value: null
+    todo: "TODO(SME): set from the applicable Army sustainment planning factors for the climate."
+  - id: rations-per-person-day
+    label: Rations per person per day
+    unit: meals/day
+    value: null
+    todo: "TODO(SME): set from the unit SOP."

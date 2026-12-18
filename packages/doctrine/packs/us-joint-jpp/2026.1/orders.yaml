@@ -1,0 +1,48 @@
+numbering:
+  - { style: decimal, pattern: "{n}." }
+  - { style: lower-alpha, pattern: "{n}." }
+  - { style: decimal, pattern: "({n})" }
+  - { style: lower-alpha, pattern: "({n})" }
+numberingTodo: "TODO(SME): confirm joint numbering against CJCSM 3130.03."
+formats:
+  - id: opord
+    kind: opord
+    orderType: OPORD
+    title: Operation order
+    source: CJCSM 3130.03
+    todo: "TODO(SME): confirm the joint operation order paragraphs against CJCSM 3130.03."
+    paragraphs:
+      - key: situation
+        title: Situation
+        children:
+          - { key: general, title: General }
+          - { key: enemy, title: Enemy forces }
+          - { key: friendly, title: Friendly forces, cardLists: [{ cardType: Unit }] }
+          - { key: assumptions, title: Assumptions, cardLists: [{ cardType: Assumption }] }
+      - { key: mission, title: Mission }
+      - key: execution
+        title: Execution
+        children:
+          - { key: concept, title: Concept of operations, cardLists: [{ cardType: Phase }] }
+          - { key: tasks, title: Tasks, cardLists: [{ cardType: Task }] }
+          - {
+              key: coordinating,
+              title: Coordinating instructions,
+              cardLists: [{ cardType: CCIR }, { cardType: TimeEvent }],
+            }
+      - { key: admin-logistics, title: Administration and logistics }
+      - key: command-control
+        title: Command and control
+        children:
+          - { key: command, title: Command }
+          - { key: communications, title: Communications systems, cardLists: [{ cardType: Comms }] }
+  - id: frago
+    kind: frago
+    orderType: FRAGO
+    title: Fragmentary order
+    paragraphs:
+      - { key: situation, title: Situation, prompt: Changes only. }
+      - { key: mission, title: Mission, prompt: 'Changes only, or "No change."' }
+      - { key: execution, title: Execution, prompt: Changes only. }
+      - { key: admin-logistics, title: Administration and logistics, prompt: 'Changes only, or "No change."' }
+      - { key: command-control, title: Command and control, prompt: 'Changes only, or "No change."' }

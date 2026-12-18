@@ -1,0 +1,17 @@
+source: OpenOPORD non-doctrinal default
+probability:
+  - { id: high, label: High }
+  - { id: medium, label: Medium }
+  - { id: low, label: Low }
+severity:
+  - { id: major, label: Major }
+  - { id: moderate, label: Moderate }
+  - { id: minor, label: Minor }
+levels:
+  - { id: h, label: High, color: "#B91C1C" }
+  - { id: m, label: Medium, color: "#CA8A04" }
+  - { id: l, label: Low, color: "#15803D" }
+matrix:
+  major: { high: h, medium: h, low: m }
+  moderate: { high: h, medium: m, low: l }
+  minor: { high: m, medium: l, low: l }

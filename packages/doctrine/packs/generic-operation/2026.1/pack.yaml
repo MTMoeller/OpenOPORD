@@ -1,0 +1,20 @@
+id: generic-operation
+version: "2026.1"
+name: Generic operation
+description: >-
+  A simple, non-doctrinal planning process for exercises, civil support or emergency response teams.
+kind: non-doctrinal
+references: []
+review:
+  status: reviewed
+  reviewers: [OpenOPORD maintainers]
+  notes: Non-doctrinal. Its steps and formats are a neutral starting point, not any organization's doctrine.
+defaults: { symbolStandard: none, gridSystem: MGRS, timeFormat: ISO }
+planningTime:
+  staffFraction: 0.3333333333
+  source: Neutral default; change it per plan.
+staffSections:
+  - { id: OPS, label: Operations }
+  - { id: LOG, label: Logistics }
+  - { id: COMMS, label: Communications }
+  - { id: PLANS, label: Planning }

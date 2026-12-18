@@ -1,0 +1,295 @@
+# Order formats: paragraph trees with prompts and the Card types that fill each paragraph.
+# Paragraph titles summarize the Army five-paragraph format in FM 5-0 (2022), appendix D.
+numbering:
+  - { style: decimal, pattern: "{n}." }
+  - { style: lower-alpha, pattern: "{n}." }
+  - { style: decimal, pattern: "({n})" }
+  - { style: lower-alpha, pattern: "({n})" }
+  - { style: decimal, pattern: "{n}", underline: true }
+  - { style: lower-alpha, pattern: "{n}", underline: true }
+numberingSource: FM 5-0 (2022), appendix D
+numberingTodo: "TODO(SME): confirm the fifth and sixth level styles against FM 5-0 (2022), appendix D."
+
+x-annex: &annex
+  - key: situation
+    title: Situation
+    prompt: Information specific to this function that is not in the base order.
+  - key: mission
+    title: Mission
+    prompt: Restate the mission of the base order, or the function's mission in support of it.
+  - key: execution
+    title: Execution
+    children:
+      - key: scheme
+        title: Scheme of support
+        prompt: How this function supports the concept of operations, by phase.
+      - key: tasks
+        title: Tasks to subordinate units
+        prompt: Function-specific tasks not already in the base order.
+      - key: coordinating
+        title: Coordinating instructions
+        prompt: Instructions that apply to two or more units for this function.
+  - key: sustainment
+    title: Sustainment
+    prompt: Function-specific sustainment, or "Refer to Annex F (Sustainment)."
+  - key: command-signal
+    title: Command and signal
+    prompt: Function-specific command and signal information.
+
+formats:
+  - id: warno
+    kind: warno
+    orderType: WARNO
+    title: Warning order
+    description: Tells subordinates what is known about an upcoming operation so they can start preparing.
+    source: FM 5-0 (2022), appendix D
+    todo: "TODO(SME): confirm the warning order paragraph contents against FM 5-0 (2022), appendix D."
+    paragraphs:
+      - key: situation
+        title: Situation
+        prompt: What is known about the enemy, friendly forces and the area of operations.
+        children:
+          - key: ao
+            title: Area of operations
+          - key: enemy
+            title: Enemy forces
+          - key: friendly
+            title: Friendly forces
+          - key: attachments
+            title: Attachments and detachments
+      - key: mission
+        title: Mission
+        prompt: The mission as currently known (who, what, when, where, why).
+      - key: execution
+        title: Execution
+        children:
+          - key: intent
+            title: Initial commander's intent
+            cardLists: [{ cardType: Guidance }]
+          - key: concept
+            title: Concept of operations
+            prompt: As much of the concept as is known.
+          - key: tasks
+            title: Tasks to subordinate units
+            cardLists: [{ cardType: Task }]
+          - key: coordinating
+            title: Coordinating instructions
+            prompt: Timeline, earliest movement times, reconnaissance and other preparation guidance.
+            cardLists: [{ cardType: TimeEvent }, { cardType: CCIR }]
+      - key: sustainment
+        title: Sustainment
+        prompt: Known sustainment requirements and anticipated changes.
+      - key: command-signal
+        title: Command and signal
+        prompt: Command post locations, succession of command and signal instructions that are known.
+
+  - id: opord
+    kind: opord
+    orderType: OPORD
+    title: Operation order
+    description: The five-paragraph operation order issued to execute the approved course of action.
+    source: FM 5-0 (2022), appendix D
+    todo: "TODO(SME): confirm the subparagraph list of each paragraph against FM 5-0 (2022), appendix D."
+    paragraphs:
+      - key: situation
+        title: Situation
+        children:
+          - key: area-of-interest
+            title: Area of interest
+          - key: area-of-operations
+            title: Area of operations
+            children:
+              - key: terrain
+                title: Terrain
+                cardLists: [{ cardType: Location }]
+              - key: weather
+                title: Weather
+          - key: enemy
+            title: Enemy forces
+            prompt: Composition, disposition, strength, capabilities and most likely and most dangerous courses of action.
+          - key: friendly
+            title: Friendly forces
+            children:
+              - key: higher-mission
+                title: Higher headquarters mission and intent
+              - key: adjacent
+                title: Missions of adjacent units
+          - key: interagency
+            title: Interagency, intergovernmental and nongovernmental organizations
+          - key: civil
+            title: Civil considerations
+          - key: attachments
+            title: Attachments and detachments
+            prompt: Refer to Annex A (Task Organization).
+          - key: assumptions
+            title: Assumptions
+            cardLists: [{ cardType: Assumption }]
+      - key: mission
+        title: Mission
+        prompt: One clear sentence stating who, what (the task), when, where and why (the purpose).
+      - key: execution
+        title: Execution
+        children:
+          - key: intent
+            title: Commander's intent
+            cardLists: [{ cardType: Guidance }]
+          - key: concept
+            title: Concept of operations
+            prompt: How the operation unfolds, by phase.
+            cardLists: [{ cardType: Phase }]
+          - key: maneuver
+            title: Scheme of movement and maneuver
+          - key: intelligence
+            title: Scheme of intelligence
+            prompt: Refer to Annex B (Intelligence).
+          - key: fires
+            title: Scheme of fires
+            prompt: Refer to Annex D (Fires).
+          - key: protection
+            title: Scheme of protection
+            prompt: Refer to Annex E (Protection).
+          - key: assessment
+            title: Assessment
+          - key: tasks
+            title: Tasks to subordinate units
+            cardLists: [{ cardType: Task, filterField: kind, filterValue: specified }]
+          - key: coordinating
+            title: Coordinating instructions
+            children:
+              - key: effective
+                title: Time or condition when the order becomes effective
+              - key: ccir
+                title: Commander's critical information requirements
+                cardLists: [{ cardType: CCIR }]
+              - key: decision-points
+                title: Decision points
+                cardLists: [{ cardType: DecisionPoint }]
+              - key: risk-measures
+                title: Risk reduction control measures
+              - key: roe
+                title: Rules of engagement
+              - key: timeline
+                title: Timeline
+                cardLists: [{ cardType: TimeEvent }]
+              - key: other
+                title: Other coordinating instructions
+      - key: sustainment
+        title: Sustainment
+        prompt: Refer to Annex F (Sustainment).
+        children:
+          - key: logistics
+            title: Logistics
+          - key: financial
+            title: Financial management
+          - key: personnel
+            title: Personnel services support
+          - key: health
+            title: Health service support
+      - key: command-signal
+        title: Command and signal
+        children:
+          - key: command
+            title: Command
+            children:
+              - key: commander-location
+                title: Location of the commander
+              - key: succession
+                title: Succession of command
+              - key: liaison
+                title: Liaison requirements
+          - key: control
+            title: Control
+            children:
+              - key: command-posts
+                title: Command posts
+              - key: reports
+                title: Reports
+          - key: signal
+            title: Signal
+            cardLists: [{ cardType: Comms }]
+
+  - id: frago
+    kind: frago
+    orderType: FRAGO
+    title: Fragmentary order
+    description: Changes an issued order. Include only what changes; write "No change" in paragraphs that do not.
+    source: FM 5-0 (2022), appendix D
+    todo: "TODO(SME): confirm the fragmentary order format against FM 5-0 (2022), appendix D."
+    paragraphs:
+      - key: situation
+        title: Situation
+        prompt: Changes to the situation only.
+      - key: mission
+        title: Mission
+        prompt: The changed mission, or "No change."
+      - key: execution
+        title: Execution
+        prompt: Changes to intent, concept, tasks and coordinating instructions.
+      - key: sustainment
+        title: Sustainment
+        prompt: Changes only, or "No change."
+      - key: command-signal
+        title: Command and signal
+        prompt: Changes only, or "No change."
+
+  - id: annex-a
+    kind: annex
+    orderType: ANNEX
+    annexLetter: A
+    title: Task organization
+    ownerSection: S3
+    todo: "TODO(SME): confirm the annex letters and titles against FM 5-0 (2022), appendix E."
+    paragraphs:
+      - key: task-organization
+        title: Task organization
+        prompt: Units and command relationships, built from Unit Cards.
+        cardLists: [{ cardType: Unit }]
+  - id: annex-b
+    kind: annex
+    orderType: ANNEX
+    annexLetter: B
+    title: Intelligence
+    ownerSection: S2
+    paragraphs: *annex
+  - id: annex-c
+    kind: annex
+    orderType: ANNEX
+    annexLetter: C
+    title: Operations
+    ownerSection: S3
+    paragraphs: *annex
+  - id: annex-d
+    kind: annex
+    orderType: ANNEX
+    annexLetter: D
+    title: Fires
+    ownerSection: FIRES
+    paragraphs: *annex
+  - id: annex-e
+    kind: annex
+    orderType: ANNEX
+    annexLetter: E
+    title: Protection
+    ownerSection: PROT
+    paragraphs: *annex
+  - id: annex-f
+    kind: annex
+    orderType: ANNEX
+    annexLetter: F
+    title: Sustainment
+    ownerSection: S4
+    paragraphs: *annex
+  - id: annex-g
+    kind: annex
+    orderType: ANNEX
+    annexLetter: G
+    title: Engineer
+    ownerSection: ENG
+    paragraphs: *annex
+  - id: annex-h
+    kind: annex
+    orderType: ANNEX
+    annexLetter: H
+    title: Signal
+    ownerSection: S6
+    paragraphs: *annex
