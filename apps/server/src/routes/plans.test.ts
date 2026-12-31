@@ -190,7 +190,7 @@ describe('partner view', () => {
     const partner = api(t.app, await t.cookieFor('partner'));
     const view = (await partner.get(`/api/plans/${t.demo.planId}/releasable`)).json();
     expect(view.cards.map((c: { title: string }) => c.title)).toContain('DP 1: Commit the reserve north');
-    expect(view.overallMarking).toBe('CUI');
+    expect(view.overallMarking).toBe('U');
     // The projection used for search follows the stored state.
     const [row] = await t.db
       .select()

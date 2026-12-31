@@ -194,6 +194,13 @@ describe('Cards in the order model', () => {
   });
 
   it('counts the markings of Cards that an embedded or listed Card names by reference', () => {
+    const withHigher = {
+      ...DEFAULT_MARKING_SETTINGS,
+      markings: [
+        ...DEFAULT_MARKING_SETTINGS.markings,
+        { id: 'CUI', label: 'CUI', abbrev: 'CUI', rank: 1, bannerColor: '#502B85', textColor: '#FFFFFF' },
+      ],
+    };
     // The Task's "Who" line prints the Unit's title, so the Unit's marking must reach the banner.
     const markedUnit = { ...unit, marking: 'CUI' };
     const plainTask = { ...seize, marking: 'U' };
@@ -203,8 +210,8 @@ describe('Cards in the order model', () => {
       doc({ type: 'cardList', attrs: { cardType: 'Task', filterField: null, filterValue: null } }),
       { cards: set },
     );
-    expect(highestMarking(DEFAULT_MARKING_SETTINGS, embed.markingIds).id).toBe('CUI');
-    expect(highestMarking(DEFAULT_MARKING_SETTINGS, list.markingIds).id).toBe('CUI');
+    expect(highestMarking(withHigher, embed.markingIds).id).toBe('CUI');
+    expect(highestMarking(withHigher, list.markingIds).id).toBe('CUI');
   });
 
   it('shows the edited Card everywhere it is embedded', () => {
@@ -222,6 +229,13 @@ describe('Cards in the order model', () => {
   });
 
   it('lists the matching Cards in time order, with the pack label and their markings', () => {
+    const withHigher = {
+      ...DEFAULT_MARKING_SETTINGS,
+      markings: [
+        ...DEFAULT_MARKING_SETTINGS.markings,
+        { id: 'CUI', label: 'CUI', abbrev: 'CUI', rank: 1, bannerColor: '#502B85', textColor: '#FFFFFF' },
+      ],
+    };
     const model = buildOrderModel(
       doc({ type: 'cardList', attrs: { cardType: 'Task', filterField: null, filterValue: null } }),
       { cards, typeLabel: (t) => (t === 'Task' ? 'Tasks to subordinate units' : t) },
@@ -232,7 +246,7 @@ describe('Cards in the order model', () => {
     expect(block.label).toBe('Tasks to subordinate units');
     expect(block.cards.map((c) => c.card.id)).toEqual(['t2', 't1']);
     expect(model.markingIds).toEqual([null, 'CUI']);
-    expect(highestMarking(DEFAULT_MARKING_SETTINGS, model.markingIds).id).toBe('CUI');
+    expect(highestMarking(withHigher, model.markingIds).id).toBe('CUI');
   });
 
   it('filters a Card list by a field value', () => {

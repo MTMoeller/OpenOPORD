@@ -262,11 +262,11 @@ function fill(body: PmNode, key: string, nodes: PmNode[]): void {
   else content.splice(i + 1, 0, ...nodes);
 }
 
-/** Sets the portion marking of every heading (and CUI for the listed sections). */
-function markHeadings(body: PmNode, cuiKeys: string[]): void {
+/** Sets the portion marking of every heading to UNCLASSIFIED. */
+function markHeadings(body: PmNode): void {
   for (const n of body.content ?? []) {
     if (n.type === 'orderHeading') {
-      n.attrs = { ...n.attrs, marking: cuiKeys.includes(String(n.attrs?.sectionKey)) ? 'CUI' : 'U' };
+      n.attrs = { ...n.attrs, marking: 'U' };
     }
   }
 }
@@ -549,7 +549,6 @@ export function demoPlanDoc(pack: DoctrinePack, t: DemoTimes): Y.Doc {
     const dp = card({
       type: 'DecisionPoint',
       title: 'DP 1: Commit the reserve north',
-      marking: 'CUI',
       ownerSection: 'S3',
       fields: {
         trigger: 'Enemy tank battalion crosses PL COPPER moving south.',
@@ -561,7 +560,6 @@ export function demoPlanDoc(pack: DoctrinePack, t: DemoTimes): Y.Doc {
       {
         type: 'CCIR',
         title: 'PIR 1: Enemy tank battalion moves south',
-        marking: 'CUI',
         ownerSection: 'S2',
         fields: {
           requirement: 'Will the enemy tank battalion move south of PL COPPER before H+6?',
@@ -617,7 +615,7 @@ export function demoPlanDoc(pack: DoctrinePack, t: DemoTimes): Y.Doc {
     if (!opordFormat) throw new Error('The pack has no OPORD format.');
     const opordId = createDocumentFromFormat(doc, opordFormat, planner);
     const body = templateToDoc(opordFormat);
-    markHeadings(body, ['ccir', 'decision-points']);
+    markHeadings(body);
     fill(body, 'area-of-interest', [
       p('The Saltwash River valley and the Ironridge Pass approaches, 20 km either side of the brigade boundaries.'),
     ]);

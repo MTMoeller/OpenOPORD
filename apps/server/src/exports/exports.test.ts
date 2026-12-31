@@ -58,21 +58,41 @@ describe('order product', () => {
   });
 
   it('carries the highest marking of its contents', () => {
-    expect(product(demo).marking.id).toBe('CUI');
+    expect(product(demo).marking.id).toBe('U');
     expect(product(unmarked()).marking.id).toBe('U');
+
+    const withRestricted: MarkingSettings = {
+      ...DEFAULT_MARKING_SETTINGS,
+      markings: [
+        ...DEFAULT_MARKING_SETTINGS.markings,
+        { id: 'R', label: 'RESTRICTED', abbrev: 'R', rank: 1, bannerColor: '#333333', textColor: '#FFFFFF' },
+      ],
+    };
+    const marked = unmarked();
+    const first = marked.cards.find((c) => c.title === 'Seize OBJ BLUE');
+    if (first) first.marking = 'R';
+    expect(product(marked, opord?.id as string, withRestricted).marking.id).toBe('R');
+
     const unknown = unmarked();
-    const first = unknown.cards.find((c) => c.title === 'Seize OBJ BLUE');
-    if (first) first.marking = 'SOMETHING-ELSE';
+    const target = unknown.cards.find((c) => c.title === 'Seize OBJ BLUE');
+    if (target) target.marking = 'SOMETHING-ELSE';
     // Unknown markings count as the highest configured marking (fail safe).
-    expect(product(unknown).marking.id).toBe('CUI');
+    expect(product(unknown, opord?.id as string, withRestricted).marking.id).toBe('R');
   });
 
   it('never carries a banner below the system marking', () => {
-    const cuiSystem: MarkingSettings = { ...DEFAULT_MARKING_SETTINGS, systemMarkingId: 'CUI' };
-    const p = product(unmarked(), opord?.id as string, cuiSystem);
-    expect(p.marking.id).toBe('CUI');
-    expect(p.banner).toBe('CUI');
-    expect(p.parts.map((part) => part.marking.id)).toEqual(p.parts.map(() => 'CUI'));
+    const restrictedSystem: MarkingSettings = {
+      ...DEFAULT_MARKING_SETTINGS,
+      systemMarkingId: 'R',
+      markings: [
+        ...DEFAULT_MARKING_SETTINGS.markings,
+        { id: 'R', label: 'RESTRICTED', abbrev: 'R', rank: 1, bannerColor: '#333333', textColor: '#FFFFFF' },
+      ],
+    };
+    const p = product(unmarked(), opord?.id as string, restrictedSystem);
+    expect(p.marking.id).toBe('R');
+    expect(p.banner).toBe('RESTRICTED');
+    expect(p.parts.map((part) => part.marking.id)).toEqual(p.parts.map(() => 'R'));
   });
 
   it('is released only to the groups every portion of it is released to', () => {
@@ -87,19 +107,19 @@ describe('order product', () => {
       return c;
     };
     const all = product(released());
-    expect(all.banner).toBe('CUI//REL TO COALITION');
+    expect(all.banner).toBe('UNCLASSIFIED//REL TO COALITION');
     const html = orderHtml(all, { withBanners: true });
     expect(html).toContain('<span class="num">1.</span> (U//REL TO COALITION) <span class="ht">Situation</span>');
-    expect(html).toContain('>CUI//REL TO COALITION<');
+    expect(html).toContain('>UNCLASSIFIED//REL TO COALITION<');
 
     // One paragraph that is not released keeps the whole product from the group.
     const one = released();
     const main = one.documents.find((d) => d.kind === 'opord')?.content as PmNode;
     const situation = main.content?.find((n) => n.type === 'orderHeading');
     if (situation?.attrs) situation.attrs.releasability = null;
-    expect(product(one).banner).toBe('CUI');
+    expect(product(one).banner).toBe('UNCLASSIFIED');
     expect(orderHtml(product(one))).toContain('<span class="num">1.</span> (U) <span class="ht">Situation</span>');
-    expect(product(demo).banner).toBe('CUI');
+    expect(product(demo).banner).toBe('UNCLASSIFIED');
   });
 
   it('numbers order types per unit and year', () => {
@@ -118,7 +138,7 @@ describe('HTML', () => {
   it('numbers paragraphs from the pack and shows portion marks', () => {
     expect(html).toContain('<span class="num">1.</span> (U) <span class="ht">Situation</span>');
     expect(html).toContain('<span class="num">a.</span> (U) <span class="ht">Area of interest</span>');
-    expect(html).toMatch(/\(CUI\) <span class="ht">Commander(&#39;|')s critical information requirements/);
+    expect(html).toMatch(/\(U\) <span class="ht">Commander(&#39;|')s critical information requirements/);
   });
 
   it('renders embedded Cards and Card lists from the Cards, not copies', () => {
@@ -130,8 +150,8 @@ describe('HTML', () => {
   it('draws the banner at the top and bottom of previews, and on every PDF page', () => {
     expect(html.match(/class="banner"/g)).toHaveLength(2);
     const { headerHtml, footerHtml } = pdfHeaderFooter(product(demo));
-    expect(headerHtml).toContain('>CUI<');
-    expect(footerHtml).toContain('>CUI<');
+    expect(headerHtml).toContain('>UNCLASSIFIED<');
+    expect(footerHtml).toContain('>UNCLASSIFIED<');
     expect(footerHtml).toContain('<span class="pageNumber"></span> of <span class="totalPages"></span>');
   });
 
@@ -153,10 +173,10 @@ describe('DOCX', () => {
     const headers = names.filter((n) => /^word\/header\d+\.xml$/.test(n));
     const footers = names.filter((n) => /^word\/footer\d+\.xml$/.test(n));
     expect(headers.length).toBeGreaterThan(0);
-    for (const h of headers) expect(strFromU8(files[h] as Uint8Array)).toContain('>CUI<');
+    for (const h of headers) expect(strFromU8(files[h] as Uint8Array)).toContain('>UNCLASSIFIED<');
     for (const f of footers) {
       const xml = strFromU8(files[f] as Uint8Array);
-      expect(xml).toContain('>CUI<');
+      expect(xml).toContain('>UNCLASSIFIED<');
       expect(xml).toMatch(/PAGE/);
       expect(xml).toMatch(/NUMPAGES/);
     }

@@ -5,7 +5,7 @@
  * - The system marking is the banner on every screen. A screen that shows plan content shows the higher of the
  *   system marking and the highest marking of that content (`screenMarking`).
  * - The ceiling is the highest marking content on this instance may carry. It defaults to the highest configured
- *   marking, so an UNCLASSIFIED system can still hold CUI content.
+ *   marking, so an UNCLASSIFIED system can hold higher markings if configured.
  * - Products (orders, exports) carry the highest marking of their contents (`highestMarking`).
  */
 
@@ -37,10 +37,7 @@ export interface MarkingSettings {
 
 export const DEFAULT_MARKING_SETTINGS: MarkingSettings = {
   systemMarkingId: 'U',
-  markings: [
-    { id: 'U', label: 'UNCLASSIFIED', abbrev: 'U', rank: 0, bannerColor: '#007A33', textColor: '#FFFFFF' },
-    { id: 'CUI', label: 'CUI', abbrev: 'CUI', rank: 1, bannerColor: '#502B85', textColor: '#FFFFFF' },
-  ],
+  markings: [{ id: 'U', label: 'UNCLASSIFIED', abbrev: 'U', rank: 0, bannerColor: '#007A33', textColor: '#FFFFFF' }],
   releasability: [{ id: 'COALITION', label: 'REL TO COALITION' }],
 };
 

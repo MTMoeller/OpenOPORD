@@ -2,6 +2,19 @@
 
 Newest entry first. Each entry: what changed, what's next, open questions.
 
+## 2026-12-29: UNCLASSIFIED-only default markings and demo data
+
+### What changed
+- Removed `CUI` from `DEFAULT_MARKING_SETTINGS` in `packages/domain/src/markings.ts`, leaving `UNCLASSIFIED` (`U`) as the sole default marking while keeping admin-configurable markings in Organization settings.
+- Updated `apps/server/src/seed/demo.ts` so all seeded demo Cards (`DP 1`, `PIR 1`) and OPORD section headings carry `U` (`UNCLASSIFIED`). Every screen and export now shows `UNCLASSIFIED` out of the box (and `UNCLASSIFIED//REL TO COALITION` in the partner view).
+- Updated domain, collaboration, API, export, and Playwright E2E tests to expect `UNCLASSIFIED` defaults while keeping multi-marking roll-up and ceiling tests using test-configured higher markings.
+
+### What's next
+- Run `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm e2e` in an environment with dependencies installed (and reset/re-seed any existing local Postgres volume if demo data was already seeded with `CUI`).
+
+### Open questions
+- None.
+
 ## 2026-12-12: Phases 0 and 1 done
 
 ### What changed
