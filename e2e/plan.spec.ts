@@ -137,7 +137,7 @@ test('a paragraph is released to a partner group, and its portion mark says so f
   await expect(situation(commander)).toHaveAttribute('data-portion', '(U//REL TO COALITION)', { timeout: 2000 });
   await expect(toolbar.getByRole('button', { name: 'REL TO COALITION' })).toBeVisible();
   // The rest of the order is not released, so the order as a whole is not.
-  await expect(planner.getByText('Document marking:').locator('..')).toHaveText('Document marking: CUI');
+  await expect(planner.getByText('Document marking:').locator('..')).toHaveText('Document marking: UNCLASSIFIED (U)');
 
   // Taking the release back restores the mark.
   await toolbar.getByRole('button', { name: 'REL TO COALITION' }).click();
@@ -172,8 +172,8 @@ test('the Cards screen filters by type, marks a Card and shows where it is used'
 
   // The marking select offers the organization's markings; the badge shows the portion marking.
   const marking = panel.getByLabel('Marking');
-  await marking.selectOption('CUI');
-  await expect(panel.getByText('(CUI)', { exact: true })).toBeVisible();
+  await marking.selectOption('');
+  await expect(panel.getByText('(unmarked)', { exact: true })).toBeVisible();
   await expectAccessible(planner);
   await marking.selectOption('U');
   await expect(panel.getByText('(U)', { exact: true })).toBeVisible();
@@ -280,9 +280,9 @@ test('comparing with an older version raises the banner to what that version hol
     await expect(dialog).toBeHidden();
 
     await (await openCard()).selectOption(before);
-    await expectBanners(planner, 'CUI');
+    await expectBanners(planner, 'UNCLASSIFIED');
     await planner.getByRole('link', { name: 'History', exact: true }).click();
-    await expectBanners(planner, 'CUI');
+    await expectBanners(planner, 'UNCLASSIFIED');
     await planner
       .getByRole('listitem')
       .filter({ hasText: 'With RESTRICTED' })

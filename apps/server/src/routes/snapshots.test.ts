@@ -107,7 +107,7 @@ describe('issuing orders', () => {
       kind: 'issue',
       orderType: 'OPORD',
       orderNumber: `OPORD ${yy}-01`,
-      overallMarking: 'CUI',
+      overallMarking: 'U',
       exports: [
         expect.objectContaining({ format: 'pdf', filename: `OPORD-${yy}-01-Operation-order.pdf` }),
         expect.objectContaining({ format: 'docx' }),
@@ -119,10 +119,10 @@ describe('issuing orders', () => {
     const plan = (await planner.get(planUrl())).json();
     expect(plan.status).toBe('issued');
 
-    // The PDF gets the rolled-up marking (CUI, from the CCIR list and decision points) on every page.
+    // The PDF gets the rolled-up marking (UNCLASSIFIED) on every page.
     const pdfInput = t.pdfCalls.at(-1);
-    expect(pdfInput?.headerHtml).toContain('>CUI<');
-    expect(pdfInput?.footerHtml).toContain('>CUI<');
+    expect(pdfInput?.headerHtml).toContain('>UNCLASSIFIED<');
+    expect(pdfInput?.footerHtml).toContain('>UNCLASSIFIED<');
     expect(pdfInput?.footerHtml).toContain('class="pageNumber"');
     expect(pdfInput?.html).toContain('Annex B');
 
@@ -133,7 +133,7 @@ describe('issuing orders', () => {
     expect(new Uint8Array(pdf.rawPayload)).toEqual(FAKE_PDF);
 
     const [entry] = (await planner.get(`${planUrl()}/activity`)).json();
-    expect(entry.summary).toBe(`Issued OPORD ${yy}-02 (Operation order), marked CUI`);
+    expect(entry.summary).toBe(`Issued OPORD ${yy}-02 (Operation order), marked UNCLASSIFIED`);
   });
 
   it('refuses unknown documents and other roles', async () => {
@@ -157,29 +157,40 @@ describe('restoring under a lower marking ceiling', () => {
       });
     };
     const original = card.marking ?? null;
-    await mark('CUI');
-    const saved = await planner.post(`${planUrl()}/snapshots`, { label: 'Marked CUI' });
-    await mark(original);
     const settings = await getOrgSettings(t.db, t.demo.orgId);
-    const setCeiling = (ceilingId: string | null) =>
-      t.db
-        .update(organizations)
-        .set({ settings: { ...settings, markings: { ...settings.markings, ceilingId } } })
-        .where(eq(organizations.id, t.demo.orgId));
-    await setCeiling('U');
+    const restricted = {
+      id: 'R',
+      label: 'RESTRICTED',
+      abbrev: 'R',
+      rank: 1,
+      bannerColor: '#333333',
+      textColor: '#FFFFFF',
+    };
+    const withR = {
+      ...settings,
+      markings: { ...settings.markings, markings: [...settings.markings.markings, restricted] },
+    };
+    await t.db.update(organizations).set({ settings: withR }).where(eq(organizations.id, t.demo.orgId));
     try {
+      await mark('R');
+      const saved = await planner.post(`${planUrl()}/snapshots`, { label: 'Marked RESTRICTED' });
+      await mark(original);
+      await t.db
+        .update(organizations)
+        .set({ settings: { ...withR, markings: { ...withR.markings, ceilingId: 'U' } } })
+        .where(eq(organizations.id, t.demo.orgId));
       const versions = async () => (await planner.get(`${planUrl()}/snapshots`)).json().length as number;
       const before = await versions();
       const refused = await planner.post(`${planUrl()}/snapshots/${saved.json().id}/restore`);
       expect(refused.statusCode).toBe(409);
-      expect(refused.json().error.message).toMatch(/carries markings above UNCLASSIFIED.*\(CUI\)/);
+      expect(refused.json().error.message).toMatch(/carries markings above UNCLASSIFIED.*\(R\)/);
       // Nothing changed: no pre-restore version, and the Card keeps its marking.
       expect(await versions()).toBe(before);
       expect(readCards(await loadDoc(t.store, t.demo.planId)).find((c) => c.id === card.id)?.marking ?? null).toBe(
         original,
       );
     } finally {
-      await setCeiling(settings.markings.ceilingId ?? null);
+      await t.db.update(organizations).set({ settings }).where(eq(organizations.id, t.demo.orgId));
     }
   });
 });

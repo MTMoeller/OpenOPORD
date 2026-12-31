@@ -9,7 +9,7 @@ import {
   waitLive,
 } from './support/helpers';
 
-// The demo organization: system marking UNCLASSIFIED; the demo plan holds CUI Cards.
+// The demo organization and demo plan are UNCLASSIFIED.
 const SYSTEM = 'UNCLASSIFIED';
 
 test.describe('public pages', () => {
@@ -64,7 +64,7 @@ test.describe('signed in', () => {
 
     const planId = await openPlan(page);
     await waitLive(page);
-    // The plan holds CUI Cards, so every plan screen shows CUI.
+    // Every plan screen shows UNCLASSIFIED.
     const routes: [string, string][] = [
       [`/plans/${planId}`, 'Reverse planning'],
       [`/plans/${planId}/cards`, 'Cards'],
@@ -76,14 +76,14 @@ test.describe('signed in', () => {
       await page.goto(url);
       await waitLive(page);
       await expect(page.getByRole('heading', { name: heading }).first()).toBeAttached();
-      await expectBanners(page, 'CUI');
+      await expectBanners(page, SYSTEM);
       await expectAccessible(page);
     }
 
     await page.goto(`/plans/${planId}/documents`);
     await page.getByRole('link', { name: 'Operation order' }).first().click();
     await expect(page.getByRole('textbox', { name: 'Operation order text' })).toBeVisible();
-    await expectBanners(page, 'CUI');
+    await expectBanners(page, SYSTEM);
     await expectAccessible(page);
 
     // An unknown address shows the not-found page without first failing inside the signed-in shell.
@@ -143,8 +143,8 @@ test.describe('signed in', () => {
     await page.getByRole('link', { name: PLAN_TITLE }).first().click();
     await expect(page.getByRole('heading', { name: PLAN_TITLE, level: 1 })).toBeVisible();
     await expect(page.getByText('You see items released to REL TO COALITION')).toBeVisible();
-    await expectBanners(page, 'REL TO COALITION');
-    // A CUI Card that is not released stays out of the view.
+    await expectBanners(page, 'UNCLASSIFIED//REL TO COALITION');
+    // A Card that is not released stays out of the view.
     await expect(page.getByText('PIR 1: Enemy tank battalion moves south')).toHaveCount(0);
     await expectAccessible(page);
   });
@@ -158,7 +158,7 @@ test.describe('signed in', () => {
     for (const path of ['', '/cards', '/documents', '/history']) {
       await page.goto(`/plans/${planId}${path}`);
       await waitLive(page);
-      await expectBanners(page, 'CUI');
+      await expectBanners(page, SYSTEM);
       await expectNoHorizontalScroll(page);
     }
   });

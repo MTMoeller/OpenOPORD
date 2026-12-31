@@ -304,11 +304,19 @@ describe('write policy', () => {
 });
 
 describe('marking ceiling', () => {
-  const setCeiling = (ceilingId: string | null) =>
+  const withHigher = {
+    ...DEFAULT_MARKING_SETTINGS,
+    markings: [
+      ...DEFAULT_MARKING_SETTINGS.markings,
+      { id: 'R', label: 'RESTRICTED', abbrev: 'R', rank: 1, bannerColor: '#333333', textColor: '#FFFFFF' },
+    ],
+  };
+  const setMarkings = (markings: typeof DEFAULT_MARKING_SETTINGS) =>
     testDb.db
       .update(organizations)
-      .set({ settings: { markings: { ...DEFAULT_MARKING_SETTINGS, ceilingId }, aiPolicy: 'off' } })
+      .set({ settings: { markings, aiPolicy: 'off' } })
       .where(eq(organizations.id, orgId));
+  const setCeiling = (ceilingId: string | null) => setMarkings({ ...withHigher, ceilingId });
 
   it("closes the session of a planner who marks content above the organization's highest allowed marking", async () => {
     await setCeiling('U');
@@ -317,17 +325,15 @@ describe('marking ceiling', () => {
       const lead = await connect('lead');
       updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
       expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
-      updateCard(p.doc, leadCard, { marking: 'CUI' }, { userId: ids.planner as string });
-      expect(await p.closed).toMatch(
-        /^forbidden: Content can carry markings up to UNCLASSIFIED; "CUI" is not allowed\./,
-      );
+      updateCard(p.doc, leadCard, { marking: 'R' }, { userId: ids.planner as string });
+      expect(await p.closed).toMatch(/^forbidden: Content can carry markings up to UNCLASSIFIED; "R" is not allowed\./);
       await new Promise((r) => setTimeout(r, 200));
       expect(readCard(lead.doc, leadCard)?.marking).toBe('U');
       expect(readCard(await storedDoc(), leadCard)?.marking).toBe('U');
       p.destroy();
       lead.destroy();
     } finally {
-      await setCeiling(null);
+      await setMarkings(DEFAULT_MARKING_SETTINGS);
     }
   });
 
@@ -351,27 +357,32 @@ describe('marking ceiling', () => {
       updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
       expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
       await setCeiling(null);
-      updateCard(p.doc, leadCard, { marking: 'CUI' }, { userId: ids.planner as string });
-      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'CUI')).toBe(true);
+      updateCard(p.doc, leadCard, { marking: 'R' }, { userId: ids.planner as string });
+      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'R')).toBe(true);
       updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
       expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
       p.destroy();
       lead.destroy();
     } finally {
-      await setCeiling(null);
+      await setMarkings(DEFAULT_MARKING_SETTINGS);
       await cached.destroy();
     }
   });
 
   it('allows the same marking again once the ceiling is raised', async () => {
-    const p = await connect('planner');
-    const lead = await connect('lead');
-    updateCard(p.doc, leadCard, { marking: 'CUI' }, { userId: ids.planner as string });
-    expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'CUI')).toBe(true);
-    updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
-    expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
-    p.destroy();
-    lead.destroy();
+    await setCeiling(null);
+    try {
+      const p = await connect('planner');
+      const lead = await connect('lead');
+      updateCard(p.doc, leadCard, { marking: 'R' }, { userId: ids.planner as string });
+      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'R')).toBe(true);
+      updateCard(p.doc, leadCard, { marking: 'U' }, { userId: ids.planner as string });
+      expect(await until(() => readCard(lead.doc, leadCard)?.marking === 'U')).toBe(true);
+      p.destroy();
+      lead.destroy();
+    } finally {
+      await setMarkings(DEFAULT_MARKING_SETTINGS);
+    }
   });
 });
 

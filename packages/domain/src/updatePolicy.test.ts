@@ -266,8 +266,16 @@ describe('checkUpdate: other roles', () => {
 
 describe('checkUpdate: marking ceiling', () => {
   const planner: WriteContext = { role: 'planner', userId: 'u-planner', staffSection: null };
+  /** An organization configured with a higher marking above UNCLASSIFIED. */
+  const withHigher: MarkingSettings = {
+    ...DEFAULT_MARKING_SETTINGS,
+    markings: [
+      ...DEFAULT_MARKING_SETTINGS.markings,
+      { id: 'CUI', label: 'CUI', abbrev: 'CUI', rank: 1, bannerColor: '#502B85', textColor: '#FFFFFF' },
+    ],
+  };
   /** Content may carry UNCLASSIFIED at most. */
-  const ceilingU: MarkingSettings = { ...DEFAULT_MARKING_SETTINGS, ceilingId: 'U' };
+  const ceilingU: MarkingSettings = { ...withHigher, ceilingId: 'U' };
   const portion = (doc: Y.Doc, id: string) => doc.getXmlFragment(fragmentName(id)).get(0) as Y.XmlElement;
 
   function withMarkedCard(): Y.Doc {
@@ -291,7 +299,7 @@ describe('checkUpdate: marking ceiling', () => {
       allowed: false,
       reason: 'Content can carry markings up to UNCLASSIFIED; "CUI" is not allowed.',
     });
-    expect(checkUpdate(server, update, planner, DEFAULT_MARKING_SETTINGS).allowed).toBe(true);
+    expect(checkUpdate(server, update, planner, withHigher).allowed).toBe(true);
   });
 
   it('denies a new Card created above the ceiling and allows one at it', () => {
@@ -320,7 +328,7 @@ describe('checkUpdate: marking ceiling', () => {
     const sync = clientEdit(server, (c) => portion(c, 'opord').setAttribute('marking', 'CUI'), 'sync');
     expect(checkUpdate(server, live, planner, ceilingU).allowed).toBe(false);
     expect(checkUpdate(server, sync, planner, ceilingU).allowed).toBe(false);
-    expect(checkUpdate(server, live, planner, DEFAULT_MARKING_SETTINGS).allowed).toBe(true);
+    expect(checkUpdate(server, live, planner, withHigher).allowed).toBe(true);
   });
 
   it("applies to section leads on their own section's Cards before the role checks", () => {

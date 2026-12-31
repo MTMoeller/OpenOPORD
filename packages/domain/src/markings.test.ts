@@ -60,9 +60,10 @@ describe('system marking and ceiling', () => {
     expect(allowedMarkings(open).map((m) => m.id)).toEqual(['U', 'CUI', 'S']);
   });
 
-  it('defaults to an UNCLASSIFIED system that may hold CUI', () => {
+  it('defaults to an UNCLASSIFIED-only system', () => {
     expect(systemMarking(DEFAULT_MARKING_SETTINGS).label).toBe('UNCLASSIFIED');
-    expect(isAllowedMarking(DEFAULT_MARKING_SETTINGS, 'CUI')).toBe(true);
+    expect(allowedMarkings(DEFAULT_MARKING_SETTINGS).map((m) => m.id)).toEqual(['U']);
+    expect(isAllowedMarking(DEFAULT_MARKING_SETTINGS, 'CUI')).toBe(false);
     expect(validateMarkingSettings(DEFAULT_MARKING_SETTINGS)).toEqual([]);
   });
 
